@@ -9,6 +9,7 @@ class SoundManager {
       default: { url: 'sounds/BGM.mp3', volume: 0.42 },
       mini_skySlider: { url: 'sounds/mini_skySlider_BGM.mp3', volume: 0.26 },
       mini_flyContest: { url: 'sounds/mini_fly_BGM.mp3', volume: 0.42 },
+      mini_pinball: { url: 'sounds/BGM_pinball.mp3', volume: 0.42 },
       giant_island: { url: 'sounds/BGM_giant.mp3', volume: 0.42 }
     };
     this.bgmBuffers = {};
@@ -20,6 +21,7 @@ class SoundManager {
     this.defaultBgmAudio = null;
     this.sliderBgmAudio = null;
     this.flyBgmAudio = null;
+    this.pinballBgmAudio = null;
     this.giantBgmAudio = null;
     this.fireworkFiles = [
       'sounds/firework.mp3',
@@ -62,6 +64,15 @@ class SoundManager {
       this.giantBgmAudio.volume = 0.42;
     }
     return this.giantBgmAudio;
+  }
+
+  _ensurePinballBgm() {
+    if (!this.pinballBgmAudio && typeof Audio !== 'undefined') {
+      this.pinballBgmAudio = new Audio('sounds/BGM_pinball.mp3');
+      this.pinballBgmAudio.loop = true;
+      this.pinballBgmAudio.volume = 0.42;
+    }
+    return this.pinballBgmAudio;
   }
 
   _loadBgmBuffer(mode) {
@@ -107,6 +118,7 @@ class SoundManager {
     this._loadBgmBuffer('default');
     this._loadBgmBuffer('mini_skySlider');
     this._loadBgmBuffer('mini_flyContest');
+    this._loadBgmBuffer('mini_pinball');
     this._loadBgmBuffer('giant_island');
   }
 
@@ -171,6 +183,14 @@ class SoundManager {
       }
       return;
     }
+    if (mode === 'mini_pinball') {
+      const audio = this._ensurePinballBgm();
+      if (audio) {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+      }
+      return;
+    }
     if (mode === 'giant_island') {
       const audio = this._ensureGiantBgm();
       if (audio) {
@@ -191,9 +211,11 @@ class SoundManager {
         ? 'mini_skySlider'
         : mode === 'mini_flyContest'
           ? 'mini_flyContest'
-          : mode === 'giant_island'
-            ? 'giant_island'
-            : 'default';
+          : mode === 'mini_pinball'
+            ? 'mini_pinball'
+            : mode === 'giant_island'
+              ? 'giant_island'
+              : 'default';
     if (this.bgmMode === nextMode) return;
     this.bgmMode = nextMode;
     if (this.isPlayingBgm && this.enabled) {
@@ -401,6 +423,60 @@ class SoundManager {
     this.playTone(392, 783.99, 1.5, 'sine', 0.09, 1.8);
   }
 
+  playPinballFlipper() {
+    this.init();
+    this.playTone(320, 620, 0.08, 'triangle', 0.13, 0);
+    this.playTone(580, 920, 0.06, 'sine', 0.08, 0.015);
+  }
+
+  playPinballBumper(combo = 0) {
+    this.init();
+    const semitones = Math.min(12, Math.max(0, combo));
+    const scale = Math.pow(2, semitones / 12);
+    this.playTone(330 * scale, 880 * scale, 0.18, 'sine', 0.16, 0);
+    this.playTone(523.25 * scale, 1046.5 * scale, 0.14, 'triangle', 0.1, 0.025);
+  }
+
+  playPinballOrb(combo = 0) {
+    this.init();
+    const semitones = Math.min(12, Math.max(0, combo));
+    const scale = Math.pow(2, semitones / 12);
+    this.playTone(659.25 * scale, 987.77 * scale, 0.11, 'sine', 0.14, 0);
+    this.playTone(987.77 * scale, 1318.51 * scale, 0.15, 'triangle', 0.11, 0.04);
+  }
+
+  playPinballDayNight(isNight) {
+    this.init();
+    if (isNight) {
+      this.playTone(587.33, 587.33, 0.12, 'sine', 0.13, 0);
+      this.playTone(783.99, 783.99, 0.14, 'triangle', 0.12, 0.07);
+      this.playTone(1174.66, 1174.66, 0.24, 'sine', 0.13, 0.14);
+    } else {
+      this.playTone(523.25, 523.25, 0.12, 'triangle', 0.13, 0);
+      this.playTone(659.25, 659.25, 0.14, 'triangle', 0.13, 0.07);
+      this.playTone(1046.5, 1046.5, 0.24, 'sine', 0.14, 0.14);
+    }
+  }
+
+  playPinballSpike() {
+    this.init();
+    this.playTone(260, 110, 0.18, 'sawtooth', 0.11, 0);
+    this.playTone(190, 95, 0.16, 'triangle', 0.1, 0.04);
+  }
+
+  playPinballBonus() {
+    this.init();
+    this.playTone(523.25, 523.25, 0.09, 'triangle', 0.14, 0);
+    this.playTone(659.25, 659.25, 0.09, 'triangle', 0.14, 0.07);
+    this.playTone(783.99, 783.99, 0.09, 'triangle', 0.14, 0.14);
+    this.playTone(1046.5, 1046.5, 0.26, 'sine', 0.16, 0.21);
+    this.playTone(1318.51, 1318.51, 0.28, 'sine', 0.13, 0.29);
+  }
+
+  playPinballGoal(isNewRecord = false) {
+    this.playFlyResult(isNewRecord);
+  }
+
   startBgm() {
     if (!this.enabled) return;
     this.init();
@@ -451,6 +527,10 @@ class SoundManager {
     if (this.flyBgmAudio) {
       this.flyBgmAudio.pause();
       this.flyBgmAudio.currentTime = 0;
+    }
+    if (this.pinballBgmAudio) {
+      this.pinballBgmAudio.pause();
+      this.pinballBgmAudio.currentTime = 0;
     }
     if (this.giantBgmAudio) {
       this.giantBgmAudio.pause();

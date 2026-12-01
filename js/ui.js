@@ -33,6 +33,24 @@ class UIManager {
     this.flyResultEl = document.getElementById('fly-result');
     this.flyResultBadgeEl = document.getElementById('fly-result-badge');
     this.flyResultValueEl = document.getElementById('fly-result-value');
+    this.pinballHudEl = document.getElementById('pinball-hud');
+    this.pinballScoreValueEl = document.getElementById('pinball-score-value');
+    this.pinballComboPillEl = document.getElementById('pinball-combo-pill');
+    this.pinballPhasePillEl = document.getElementById('pinball-phase-pill');
+    this.pinballEventPopEl = document.getElementById('pinball-event-pop');
+    this.pinballChargeGuideEl = document.getElementById('pinball-charge-guide');
+    this.pinballChargeFillEl = document.getElementById('pinball-charge-fill');
+    this.btnFlipperLeft = document.getElementById('btn-flipper-left');
+    this.btnFlipperRight = document.getElementById('btn-flipper-right');
+    this.pinballResultEl = document.getElementById('pinball-result');
+    this.pinballResultBadgeEl = document.getElementById('pinball-result-badge');
+    this.pinballResultValueEl = document.getElementById('pinball-result-value');
+    this.pinballResultChoicesEl = document.getElementById('pinball-result-choices');
+    this.btnPinballBack = document.getElementById('btn-pinball-back');
+    this.btnPinballRetry = document.getElementById('btn-pinball-retry');
+    this.leftTouchZoneEl = document.getElementById('left-touch-zone');
+    this.rightTouchZoneEl = document.getElementById('right-touch-zone');
+    this.btnJumpEl = document.getElementById('btn-jump');
     this.skyCounterEl = document.getElementById('sky-counter');
     this.skyCountValueEl = document.getElementById('sky-count-value');
     this.btnWarpPartner = document.getElementById('btn-warp-partner');
@@ -70,6 +88,7 @@ class UIManager {
 
     this.toastTimer = 0;
     this.dialogueTimer = 0;
+    this.pinballEventPopTimer = 0;
     this._tmpBubblePos = new THREE.Vector3();
 
     this._bindEvents();
@@ -88,6 +107,51 @@ class UIManager {
     stopProp(this.roomBadge);
     stopProp(this.btnDialogueYes);
     stopProp(this.btnDialogueNo);
+    if (this.btnFlipperLeft) stopProp(this.btnFlipperLeft);
+    if (this.btnFlipperRight) stopProp(this.btnFlipperRight);
+    if (this.btnPinballBack) stopProp(this.btnPinballBack);
+    if (this.btnPinballRetry) stopProp(this.btnPinballRetry);
+
+    const bindFlipperBtn = (btn, side) => {
+      if (!btn) return;
+      let activePid = null;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (activePid !== null) return;
+        activePid = e.pointerId;
+        try {
+          btn.setPointerCapture(e.pointerId);
+        } catch (err) {}
+        btn.classList.add('pressed');
+        if (game.miniPinball) game.miniPinball.setFlipperInput(side, true);
+      });
+      const release = (e) => {
+        if (e && typeof e.pointerId === 'number' && activePid !== null && e.pointerId !== activePid) return;
+        activePid = null;
+        btn.classList.remove('pressed');
+        if (game.miniPinball) game.miniPinball.setFlipperInput(side, false);
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+    };
+    bindFlipperBtn(this.btnFlipperLeft, 'left');
+    bindFlipperBtn(this.btnFlipperRight, 'right');
+
+    if (this.btnPinballBack) {
+      this.btnPinballBack.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.returnToCastleFromPinball();
+      });
+    }
+    if (this.btnPinballRetry) {
+      this.btnPinballRetry.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.retryPinball();
+      });
+    }
 
     this.btnDialogueYes.addEventListener('click', (e) => {
       e.currentTarget.blur();
@@ -310,6 +374,12 @@ class UIManager {
         name: 'フライコンテスト',
         hasRecord: () => !!(game.miniFlyContest && game.miniFlyContest.bestDistances.length > 0),
         clear: () => game.miniFlyContest && game.miniFlyContest.clearBestDistances()
+      },
+      {
+        id: 'pinball',
+        name: 'ピンボールパニック',
+        hasRecord: () => !!(game.miniPinball && game.miniPinball.bestScores.length > 0),
+        clear: () => game.miniPinball && game.miniPinball.clearBestScores()
       }
     ];
 
@@ -726,6 +796,106 @@ class UIManager {
     this.flyResultBadgeEl.classList.add('hidden');
   }
 
+  updatePinballUI(scoreText, combo, mult, isNight, runState, chargeRatio) {
+    if (this.pinballHudEl) {
+      this.pinballHudEl.classList.remove('hidden');
+    }
+    if (this.pinballScoreValueEl) {
+      this.pinballScoreValueEl.textContent = scoreText;
+    }
+    if (this.pinballComboPillEl) {
+      const showCombo = combo >= 2;
+      this.pinballComboPillEl.classList.toggle('hidden', !showCombo);
+      if (showCombo) {
+        this.pinballComboPillEl.textContent = `${combo} HIT (x${mult.toFixed(1)})`;
+      }
+    }
+    if (this.pinballPhasePillEl) {
+      this.pinballPhasePillEl.classList.toggle('night', !!isNight);
+      this.pinballPhasePillEl.textContent = isNight ? '🌙 よる (+20%)' : '☀ ひる';
+    }
+
+    const isLaunch = runState === 'launch_ready';
+    const isPlaying = runState === 'playing';
+    const isGoal = runState === 'goal_wait';
+
+    if (this.pinballChargeGuideEl) {
+      this.pinballChargeGuideEl.classList.toggle('hidden', !isLaunch);
+    }
+    if (this.pinballChargeFillEl) {
+      const pct = Math.round(THREE.MathUtils.clamp(chargeRatio || 0, 0, 1) * 100);
+      this.pinballChargeFillEl.style.width = `${pct}%`;
+    }
+
+    if (this.btnFlipperLeft) {
+      this.btnFlipperLeft.classList.toggle('hidden', !isPlaying);
+      if (!isPlaying) this.btnFlipperLeft.classList.remove('pressed');
+    }
+    if (this.btnFlipperRight) {
+      this.btnFlipperRight.classList.toggle('hidden', !isPlaying);
+      if (!isPlaying) this.btnFlipperRight.classList.remove('pressed');
+    }
+
+    // ピンボール中の標準操作コントロール制御（カメラ操作不可・発射時のみジャンプボタン）
+    if (this.leftTouchZoneEl) this.leftTouchZoneEl.classList.add('hidden');
+    if (this.rightTouchZoneEl) this.rightTouchZoneEl.classList.add('hidden');
+    if (this.btnJumpEl) this.btnJumpEl.classList.toggle('hidden', !isLaunch);
+    if (this.btnChat) this.btnChat.classList.toggle('hidden', isPlaying || isGoal || isLaunch);
+    if (this.btnChatClear && (isPlaying || isGoal || isLaunch)) {
+      this.btnChatClear.classList.add('hidden');
+    }
+  }
+
+  showPinballEventPop(text, type = 'bonus') {
+    if (!this.pinballEventPopEl) return;
+    this.pinballEventPopEl.textContent = text;
+    this.pinballEventPopEl.classList.remove('hidden', 'bonus', 'sun', 'night', 'damage');
+    if (type) this.pinballEventPopEl.classList.add(type);
+    void this.pinballEventPopEl.offsetWidth;
+    this.pinballEventPopTimer = 1.9;
+  }
+
+  showPinballResult(scoreText, isNewRecord) {
+    if (!this.pinballResultEl) return;
+    this.pinballResultEl.classList.remove('hidden');
+    if (this.pinballResultValueEl) this.pinballResultValueEl.textContent = scoreText;
+    if (this.pinballResultBadgeEl) this.pinballResultBadgeEl.classList.toggle('hidden', !isNewRecord);
+    if (this.pinballResultChoicesEl) this.pinballResultChoicesEl.classList.add('hidden');
+  }
+
+  showPinballResultChoices() {
+    if (this.pinballResultChoicesEl) {
+      this.pinballResultChoicesEl.classList.remove('hidden');
+    }
+  }
+
+  hidePinballUI() {
+    if (this.pinballHudEl) this.pinballHudEl.classList.add('hidden');
+    if (this.pinballEventPopEl) this.pinballEventPopEl.classList.add('hidden');
+    this.pinballEventPopTimer = 0;
+    if (this.pinballChargeGuideEl) this.pinballChargeGuideEl.classList.add('hidden');
+    if (this.btnFlipperLeft) {
+      this.btnFlipperLeft.classList.add('hidden');
+      this.btnFlipperLeft.classList.remove('pressed');
+    }
+    if (this.btnFlipperRight) {
+      this.btnFlipperRight.classList.add('hidden');
+      this.btnFlipperRight.classList.remove('pressed');
+    }
+    if (this.pinballResultEl) this.pinballResultEl.classList.add('hidden');
+    if (this.pinballResultBadgeEl) this.pinballResultBadgeEl.classList.add('hidden');
+    if (this.pinballResultChoicesEl) this.pinballResultChoicesEl.classList.add('hidden');
+
+    if (this.leftTouchZoneEl) this.leftTouchZoneEl.classList.remove('hidden');
+    if (this.rightTouchZoneEl) this.rightTouchZoneEl.classList.remove('hidden');
+    if (this.btnJumpEl) this.btnJumpEl.classList.remove('hidden');
+    if (this.btnChat) this.btnChat.classList.remove('hidden');
+    if (this.btnChatClear) {
+      const hasChat = !!(this.game.player && this.game.player.chatText);
+      this.btnChatClear.classList.toggle('hidden', !hasChat);
+    }
+  }
+
   hideRemoteBubble() {
     this.remoteBubble.classList.add('hidden');
   }
@@ -739,6 +909,7 @@ class UIManager {
     this.hideSliderTimer();
     this.hideFlyHud();
     this.hideFlyResult();
+    this.hidePinballUI();
     this.hud.classList.remove('hidden');
     this.hideDialogue();
 
@@ -771,6 +942,7 @@ class UIManager {
     this.hideSliderTimer();
     this.hideFlyHud();
     this.hideFlyResult();
+    this.hidePinballUI();
     this.hud.classList.add('hidden');
     this.roomBadge.classList.add('hidden');
     this.btnWarpPartner.classList.add('hidden');
@@ -799,6 +971,13 @@ class UIManager {
         this.toastBanner.classList.add('hidden');
       }
     }
+
+    if (this.pinballEventPopTimer > 0) {
+      this.pinballEventPopTimer -= dt;
+      if (this.pinballEventPopTimer <= 0 && this.pinballEventPopEl) {
+        this.pinballEventPopEl.classList.add('hidden');
+      }
+    }
   }
 
   updateChatBubbles() {
@@ -824,28 +1003,45 @@ class UIManager {
     const pz = game.castleInterior.portalZ;
     const fx = game.castleInterior.flyPortalX;
     const fz = game.castleInterior.flyPortalZ;
+    const px = game.castleInterior.pinballPortalX;
+    const ppz = game.castleInterior.pinballPortalZ;
     const distSlider = Math.hypot(game.player.position.x, game.player.position.z - pz);
     const distFly = Math.hypot(game.player.position.x - fx, game.player.position.z - fz);
+    const distPinball = Math.hypot(game.player.position.x - px, game.player.position.z - ppz);
 
-    const isFlyNearest = distFly < distSlider;
-    const minDist = isFlyNearest ? distFly : distSlider;
+    let nearest = 'slider';
+    let minDist = distSlider;
+    if (distFly < minDist) {
+      nearest = 'fly';
+      minDist = distFly;
+    }
+    if (distPinball < minDist) {
+      nearest = 'pinball';
+      minDist = distPinball;
+    }
+
     if (minDist > 6.8) {
       this.portalInfoBubble.classList.add('hidden');
       return;
     }
 
     if (this.portalInfoTitleEl && this.portalInfoDescEl) {
-      if (isFlyNearest) {
+      if (nearest === 'fly') {
         this.portalInfoTitleEl.textContent = 'フライコンテスト';
         this.portalInfoDescEl.innerHTML = '天使のはねで遠くまでとぼう！<br>光の輪をくぐるとジャンプかいふく！';
+      } else if (nearest === 'pinball') {
+        this.portalInfoTitleEl.textContent = 'ピンボールパニック';
+        this.portalInfoDescEl.innerHTML = 'スーパーボールグミでだいジャンプ！<br>フリッパーで高とくてんをめざそう！';
       } else {
         this.portalInfoTitleEl.textContent = 'スカイスライダー';
         this.portalInfoDescEl.innerHTML = 'まえ：かそく ／ さゆう：ラインとり<br>ジャンプ：おじゃま雲をよけよう！';
       }
     }
 
-    if (isFlyNearest) {
+    if (nearest === 'fly') {
       this._tmpBubblePos.set(fx, 3.85, fz);
+    } else if (nearest === 'pinball') {
+      this._tmpBubblePos.set(px, 3.85, ppz);
     } else {
       this._tmpBubblePos.set(0, 3.85, pz);
     }

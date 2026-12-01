@@ -73,6 +73,52 @@
         <div id="fly-result-value" class="fly-result-value">0.0 m</div>
       </div>
 
+      <!-- ピンボールパニック：スコア・状態HUD -->
+      <div id="pinball-hud" class="pinball-hud hidden">
+        <span class="pinball-hud-label">PINBALL</span>
+        <span id="pinball-score-value" class="pinball-hud-value">0</span>
+        <span id="pinball-combo-pill" class="pinball-combo-pill hidden">x1</span>
+        <span id="pinball-phase-pill" class="pinball-phase-pill">☀ ひる</span>
+      </div>
+
+      <!-- ピンボールパニック：POPイベントバナー -->
+      <div id="pinball-event-pop" class="pinball-event-pop hidden" aria-live="polite"></div>
+
+      <!-- ピンボールパニック：発射タメゲージ -->
+      <div id="pinball-charge-guide" class="pinball-charge-guide hidden">
+        <div class="pinball-charge-text">ジャンプボタンながおしで はっしゃ！</div>
+        <div class="pinball-charge-track">
+          <div id="pinball-charge-fill" class="pinball-charge-fill"></div>
+        </div>
+      </div>
+
+      <!-- ピンボールパニック：フリッパーボタン（左右） -->
+      <button id="btn-flipper-left" class="btn-flipper btn-flipper-left hidden" aria-label="左フリッパー">
+        <svg viewBox="0 0 36 36" width="34" height="34" fill="none">
+          <path d="M10 22L26 12L28 18L13 26Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="11" cy="24" r="3.5" fill="#ffffff"/>
+        </svg>
+        <span class="flipper-label">LEFT</span>
+      </button>
+      <button id="btn-flipper-right" class="btn-flipper btn-flipper-right hidden" aria-label="右フリッパー">
+        <svg viewBox="0 0 36 36" width="34" height="34" fill="none">
+          <path d="M26 22L10 12L8 18L23 26Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="25" cy="24" r="3.5" fill="#ffffff"/>
+        </svg>
+        <span class="flipper-label">RIGHT</span>
+      </button>
+
+      <!-- ピンボールパニック：ゴールリザルト＆選択肢 -->
+      <div id="pinball-result" class="pinball-result hidden">
+        <div id="pinball-result-badge" class="fly-result-badge hidden">NEW RECORD!</div>
+        <div class="pinball-result-label">かくとくスコア</div>
+        <div id="pinball-result-value" class="pinball-result-value">0</div>
+        <div id="pinball-result-choices" class="pinball-result-choices hidden">
+          <button id="btn-pinball-back" class="btn-dialogue-choice btn-choice-no">もどる</button>
+          <button id="btn-pinball-retry" class="btn-dialogue-choice btn-choice-yes">もういちどあそぶ</button>
+        </div>
+      </div>
+
       <!-- ふれあいテキストウィンドウ -->
       <div id="dialogue-box" class="dialogue-box hidden" aria-live="polite">
         <div class="dialogue-inner">
@@ -565,6 +611,7 @@
   <script src="js/castleInterior.js"></script>
   <script src="js/mini_skySlider.js"></script>
   <script src="js/mini_flyContest.js"></script>
+  <script src="js/mini_pinball.js"></script>
   <script src="js/controls.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/ui.js"></script>

@@ -13,7 +13,7 @@ class MaimaiGame {
     this.isAtShopCounter = false;
     this.isShopAsking = false;
 
-    // エリア管理（'sky' | 'castle' | 'giant_island' | 'mini_skySlider' | 'mini_flyContest'）
+    // エリア管理（'sky' | 'castle' | 'giant_island' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball'）
     this.currentArea = 'sky';
     this.remoteArea = 'sky';
     this.isAreaTransitioning = false;
@@ -105,6 +105,7 @@ class MaimaiGame {
     this.giantIsland = new GiantIsland();
     this.miniSkySlider = new MiniSkySlider();
     this.miniFlyContest = new MiniFlyContest();
+    this.miniPinball = new MiniPinball();
     this.player = new Player(this.scene, { colorTheme: 'red' });
     this.controls = new ControlsManager();
     this.physics = new PhysicsSystem();
@@ -210,7 +211,8 @@ class MaimaiGame {
   _syncWingsButtonAndEquip() {
     const inSlider = this.currentArea === 'mini_skySlider';
     const inFly = this.currentArea === 'mini_flyContest';
-    const canUseWings = !!this.ownedItems.angel_wings && !inSlider && !inFly;
+    const inPinball = this.currentArea === 'mini_pinball';
+    const canUseWings = !!this.ownedItems.angel_wings && !inSlider && !inFly && !inPinball;
     const equipped = inFly ? !!this.ownedItems.angel_wings : (canUseWings && this.wingsDesired);
     if (this.player) {
       this.player.setWingsEquipped(equipped);
@@ -221,7 +223,7 @@ class MaimaiGame {
   }
 
   toggleWingsEquipped() {
-    if (!this.ownedItems.angel_wings || this.currentArea === 'mini_skySlider' || this.currentArea === 'mini_flyContest') return;
+    if (!this.ownedItems.angel_wings || this.currentArea === 'mini_skySlider' || this.currentArea === 'mini_flyContest' || this.currentArea === 'mini_pinball') return;
     this.wingsDesired = !this.wingsDesired;
     this._syncWingsButtonAndEquip();
     if (this.wingsDesired) {
@@ -656,7 +658,9 @@ class MaimaiGame {
       this.currentArea !== 'mini_skySlider' &&
       this.remoteArea !== 'mini_skySlider' &&
       this.currentArea !== 'mini_flyContest' &&
-      this.remoteArea !== 'mini_flyContest';
+      this.remoteArea !== 'mini_flyContest' &&
+      this.currentArea !== 'mini_pinball' &&
+      this.remoteArea !== 'mini_pinball';
     this.ui.updateWarpPartnerVisibility(canWarp);
   }
 
@@ -665,6 +669,7 @@ class MaimaiGame {
     if (this.currentArea === 'giant_island') return this.giantIsland.scene;
     if (this.currentArea === 'mini_skySlider') return this.miniSkySlider.scene;
     if (this.currentArea === 'mini_flyContest') return this.miniFlyContest.scene;
+    if (this.currentArea === 'mini_pinball') return this.miniPinball.scene;
     return this.scene;
   }
 
@@ -833,7 +838,9 @@ class MaimaiGame {
                   ? 'mini_skySlider'
                   : data.ar === 'mini_flyContest'
                     ? 'mini_flyContest'
-                    : 'sky';
+                    : data.ar === 'mini_pinball'
+                      ? 'mini_pinball'
+                      : 'sky';
         }
         if (this.remotePlayer) {
           this.remotePlayer.applyRemoteState(data);
@@ -1321,6 +1328,103 @@ class MaimaiGame {
     }, 240);
   }
 
+  _enterMiniPinball() {
+    if (this.isAreaTransitioning || this.currentArea === 'mini_pinball') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this.currentArea = 'mini_pinball';
+      this.sound.setBgmMode('mini_pinball');
+      this.player.setScene(this.miniPinball.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.miniPinball.scene);
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      this._syncWingsButtonAndEquip();
+      this.controls.reset();
+      this.miniPinball.startNewRun(this.player);
+
+      this.ui.hidePinballUI();
+      this.ui.updatePinballUI('0', 0, 1.0, false, 'launch_ready', 0);
+
+      this.camLookTarget.set(this.player.position.x, this.player.position.y + 0.9, 0);
+      this.miniPinball.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 220);
+  }
+
+  retryPinball() {
+    if (this.isAreaTransitioning || this.currentArea !== 'mini_pinball') return;
+    this.isAreaTransitioning = true;
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+
+    setTimeout(() => {
+      this.controls.reset();
+      this.miniPinball.startNewRun(this.player);
+      this.ui.hidePinballUI();
+      this.ui.updatePinballUI('0', 0, 1.0, false, 'launch_ready', 0);
+      this.camLookTarget.set(this.player.position.x, this.player.position.y + 0.9, 0);
+      this.miniPinball.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 180);
+  }
+
+  returnToCastleFromPinball() {
+    if (this.isAreaTransitioning || this.currentArea === 'castle') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this.currentArea = 'castle';
+      this.sound.setBgmMode('default');
+      this.controls.reset();
+      this.ui.hidePinballUI();
+      this.player.setScene(this.castleInterior.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.castleInterior.scene);
+      }
+
+      this._syncWingsButtonAndEquip();
+      const px = this.castleInterior.pinballPortalX;
+      const pz = this.castleInterior.pinballPortalZ;
+      const pLen = Math.hypot(px, pz) || 1;
+      const spawnDist = Math.max(2.0, pLen - 3.4);
+      const spawnPos = new THREE.Vector3((px / pLen) * spawnDist, 4.8, (pz / pLen) * spawnDist);
+      const faceYaw = Math.atan2(-px, -pz);
+      this.player.facingYaw = faceYaw;
+      this.player.resetTo(spawnPos);
+      this.camYaw = faceYaw;
+      this.camPitch = 0.24;
+      this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
+      this._updateCamera(1.0);
+      this.castleInterior.updateFloorVisibility(this.camera.position, this.camLookTarget);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 240);
+  }
+
   warpToPartner() {
     if (
       !this.remotePlayer ||
@@ -1328,7 +1432,9 @@ class MaimaiGame {
       this.currentArea === 'mini_skySlider' ||
       this.remoteArea === 'mini_skySlider' ||
       this.currentArea === 'mini_flyContest' ||
-      this.remoteArea === 'mini_flyContest'
+      this.remoteArea === 'mini_flyContest' ||
+      this.currentArea === 'mini_pinball' ||
+      this.remoteArea === 'mini_pinball'
     ) return;
     this.ui.setRespawnFlash(true);
     this._ridingGiantMaimai = null;
@@ -1528,6 +1634,9 @@ class MaimaiGame {
     }
     if (this.currentArea === 'mini_flyContest') {
       return this.miniFlyContest.getShadowGroundInfo(px, py, pz);
+    }
+    if (this.currentArea === 'mini_pinball') {
+      return null;
     }
     return this.world.getShadowGroundInfo(px, py, pz);
   }
@@ -1758,6 +1867,54 @@ class MaimaiGame {
       if (res.shouldReturnCastle && !this.isAreaTransitioning && this.areaPortalCooldown <= 0) {
         this._returnToCastleFromFlyContest();
       }
+
+      this._syncNetwork(dt);
+      this.ui.updateChatBubbles();
+      return;
+    }
+
+    // ミニゲーム「ピンボールパニック」専用更新ループ
+    if (this.currentArea === 'mini_pinball') {
+      this.controls.consumeCameraDelta();
+
+      if (this.remotePlayer) {
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      const res = this.miniPinball.update(
+        dt,
+        this.player,
+        this.controls,
+        this.sound
+      );
+
+      this.ui.updatePinballUI(
+        this.miniPinball.formatScore(res.score),
+        res.combo,
+        res.multiplier,
+        res.isNight,
+        res.runState,
+        res.chargeRatio
+      );
+
+      if (res.gotSky > 0) {
+        this.addSky(res.gotSky);
+      }
+      if (res.eventBanner) {
+        this.ui.showPinballEventPop(res.eventBanner.text, res.eventBanner.type);
+      }
+      if (res.justGoal) {
+        this.ui.showPinballResult(
+          this.miniPinball.formatScore(res.score),
+          res.isNewRecord
+        );
+      }
+      if (res.showChoices) {
+        this.ui.showPinballResultChoices();
+      }
+
+      this.miniPinball.updateCamera(this.camera, this.camLookTarget, this.player, dt);
 
       this._syncNetwork(dt);
       this.ui.updateChatBubbles();
@@ -2235,6 +2392,18 @@ class MaimaiGame {
           this.ui.showToast('「天使のはね」をショップでかうとあそべるよ！', 2.8);
         } else {
           this._enterMiniFlyContest();
+        }
+      } else if (
+        !this.isAreaTransitioning &&
+        this.areaPortalCooldown <= 0 &&
+        this.castleInterior.isPlayerInPinballPortal(this.player.position)
+      ) {
+        if (!this.ownedItems.superball_gummy) {
+          this.areaPortalCooldown = 1.6;
+          this.sound.playClick();
+          this.ui.showToast('「スーパーボールグミ」をショップでかうとあそべるよ！', 2.8);
+        } else {
+          this._enterMiniPinball();
         }
       }
     } else if (this.currentArea === 'sky' && !this.isAreaTransitioning && this.areaPortalCooldown <= 0) {

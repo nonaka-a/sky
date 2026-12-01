@@ -1354,7 +1354,7 @@ class MaimaiGame {
       this.miniPinball.startNewRun(this.player);
 
       this.ui.hidePinballUI();
-      this.ui.updatePinballUI('0', 0, 1.0, false, 'launch_ready', 0);
+      this.ui.updatePinballUI('0', 0, 1.0, false, 'launch_ready', 0, null, 0);
 
       this.camLookTarget.set(this.player.position.x, this.player.position.y + 0.9, 0);
       this.miniPinball.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
@@ -1375,7 +1375,7 @@ class MaimaiGame {
       this.controls.reset();
       this.miniPinball.startNewRun(this.player);
       this.ui.hidePinballUI();
-      this.ui.updatePinballUI('0', 0, 1.0, false, 'launch_ready', 0);
+      this.ui.updatePinballUI('0', 0, 1.0, false, 'launch_ready', 0, null, 0);
       this.camLookTarget.set(this.player.position.x, this.player.position.y + 0.9, 0);
       this.miniPinball.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
       this.ui.setRespawnFlash(false);
@@ -1895,7 +1895,9 @@ class MaimaiGame {
         res.multiplier,
         res.isNight,
         res.runState,
-        res.chargeRatio
+        res.chargeRatio,
+        res.weather,
+        res.weatherTimeLeft
       );
 
       if (res.gotSky > 0) {

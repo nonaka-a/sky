@@ -1684,6 +1684,29 @@ button {
   background: #3d3575;
 }
 
+.pinball-weather-pill {
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: #ffffff;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(82, 118, 150, 0.25);
+}
+
+.pinball-weather-pill.sun {
+  background: linear-gradient(90deg, #ffaa2b 0%, #ff6b6b 100%);
+}
+
+.pinball-weather-pill.rain {
+  background: linear-gradient(90deg, #4398eb 0%, #5b6ee1 100%);
+}
+
+.pinball-weather-pill.cloud {
+  background: linear-gradient(90deg, #7e97b8 0%, #5c7394 100%);
+}
+
 .pinball-charge-guide {
   position: absolute;
   left: 50%;

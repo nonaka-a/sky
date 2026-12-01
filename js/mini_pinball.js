@@ -58,6 +58,25 @@ class MiniPinball {
     this.leftFlipperAngVel = 0;
     this.rightFlipperAngVel = 0;
 
+    // 1行スロット（当たり判定なしの通過ギミック）＆天気効果状態
+    this.slotPos = new THREE.Vector2(this.boardCenterX, 12.6);
+    this.slotTriggerRadius = 1.45;
+    this.slotState = 'idle'; // 'idle' | 'spinning' | 'active'
+    this.slotSpinTimer = 0;
+    this.slotSpinDuration = 2.0;
+    this.slotStartOffset = 0;
+    this.slotTargetOffset = 0;
+    this.slotScrollOffset = 0;
+    this.slotLastDrawnOffset = -999;
+    this.slotLastTickStep = -1;
+    this.slotTargetIndex = 0;
+    this.activeWeather = null; // 'sun' | 'rain' | 'cloud' | null
+    this.weatherTimer = 0;
+    this.weatherDuration = 10.0;
+    this.pendingWeatherBanner = null;
+    this.cloudCoverMix = 0;
+    this.sunEffectMix = 0;
+
     // 動的ギミック配列
     this.bumpers = [];
     this.orbs = [];
@@ -68,6 +87,8 @@ class MiniPinball {
     this.slingshots = [];
     this.wallSegments = [];
     this.particles = [];
+    this.flipperClouds = [];
+    this.rainDrops = [];
 
     this._tmpVec1 = new THREE.Vector3();
     this._tmpVec2 = new THREE.Vector3();
@@ -77,6 +98,8 @@ class MiniPinball {
     this._buildBoardGeometry();
     this._buildSunMoonObject();
     this._buildBumpers();
+    this._buildWeatherSlot();
+    this._buildWeatherEffects();
     this._buildOrbsAndCoins();
     this._buildSpikes();
     this._buildStarGates();
@@ -571,14 +594,13 @@ class MiniPinball {
   }
 
   _buildBumpers() {
-    // 自動ジャンプの赤雲バンパー（いたるところに配置）
+    // 自動ジャンプの赤雲バンパー（一番下の赤雲は撤去し、スロットを配置）
     const specs = [
       { x: -5.6, y: 24.4, r: 1.28, pts: 12 },
       { x: 4.4, y: 24.4, r: 1.28, pts: 12 },
       { x: this.boardCenterX, y: 25.8, r: 1.12, pts: 15 },
       { x: -5.8, y: 17.5, r: 1.18, pts: 10 },
-      { x: 4.6, y: 17.5, r: 1.18, pts: 10 },
-      { x: this.boardCenterX, y: 12.6, r: 0.98, pts: 12 }
+      { x: 4.6, y: 17.5, r: 1.18, pts: 10 }
     ];
 
     const redMat = new THREE.MeshToonMaterial({ color: 0xff637b });
@@ -622,6 +644,479 @@ class MiniPinball {
         bounceAnim: 0,
         cooldown: 0
       });
+    }
+  }
+
+  _buildWeatherSlot() {
+    // 盤面背景側（z = -0.68）に当たり判定なしの1行スロットを配置
+    this.slotGroup = new THREE.Group();
+    this.slotGroup.position.set(this.slotPos.x, this.slotPos.y, -0.68);
+    this.scene.add(this.slotGroup);
+
+    const frameMat = new THREE.MeshToonMaterial({ color: 0xff8fbd });
+    const goldMat = new THREE.MeshToonMaterial({ color: 0xffe066 });
+    const backMat = new THREE.MeshToonMaterial({ color: 0xfff8fb });
+
+    // 外枠
+    const outerBox = new THREE.Mesh(new THREE.BoxGeometry(2.86, 1.72, 0.18), frameMat);
+    this.slotGroup.add(outerBox);
+
+    const innerBox = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.46, 0.2), backMat);
+    innerBox.position.z = 0.01;
+    this.slotGroup.add(innerBox);
+
+    // 上部の小さな星飾り＆スロットランプ
+    const topStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), goldMat);
+    topStar.position.set(0, 1.0, 0.08);
+    topStar.rotation.z = Math.PI / 4;
+    this.slotGroup.add(topStar);
+
+    this.slotLampL = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffe875 })
+    );
+    this.slotLampL.position.set(-1.38, 0, 0.12);
+    this.slotGroup.add(this.slotLampL);
+
+    this.slotLampR = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffe875 })
+    );
+    this.slotLampR.position.set(1.38, 0, 0.12);
+    this.slotGroup.add(this.slotLampR);
+
+    // 通過トリガー範囲を示すふんわり光るリング
+    this.slotTriggerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffd86b,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide
+    });
+    this.slotTriggerRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.52, 1.68, 32),
+      this.slotTriggerRingMat
+    );
+    this.slotTriggerRing.position.z = 0.08;
+    this.slotGroup.add(this.slotTriggerRing);
+
+    // スロット窓用Canvasテクスチャ（256x144）
+    this.slotCanvas = document.createElement('canvas');
+    this.slotCanvas.width = 256;
+    this.slotCanvas.height = 144;
+    this.slotCtx = this.slotCanvas.getContext('2d');
+    this.slotTex = new THREE.CanvasTexture(this.slotCanvas);
+    this.slotTex.encoding = THREE.sRGBEncoding;
+
+    const reelFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.38, 1.28),
+      new THREE.MeshBasicMaterial({ map: this.slotTex })
+    );
+    reelFace.position.z = 0.12;
+    this.slotGroup.add(reelFace);
+
+    this._drawSlotReel(0);
+  }
+
+  _drawSlotSymbol(ctx, symbolIdx, cy, w, h) {
+    // symbolIdx: 0 = sun, 1 = rain, 2 = cloud
+    const idx = ((symbolIdx % 3) + 3) % 3;
+    const cx = w * 0.5;
+
+    // セル背景帯
+    const cellTop = cy - h * 0.5 + 8;
+    const cellH = h - 16;
+    ctx.save();
+    ctx.beginPath();
+    const r = 18;
+    const x0 = 12;
+    const rw = w - 24;
+    ctx.moveTo(x0 + r, cellTop);
+    ctx.lineTo(x0 + rw - r, cellTop);
+    ctx.quadraticCurveTo(x0 + rw, cellTop, x0 + rw, cellTop + r);
+    ctx.lineTo(x0 + rw, cellTop + cellH - r);
+    ctx.quadraticCurveTo(x0 + rw, cellTop + cellH, x0 + rw - r, cellTop + cellH);
+    ctx.lineTo(x0 + r, cellTop + cellH);
+    ctx.quadraticCurveTo(x0, cellTop + cellH, x0, cellTop + cellH - r);
+    ctx.lineTo(x0, cellTop + r);
+    ctx.quadraticCurveTo(x0, cellTop, x0 + r, cellTop);
+    ctx.closePath();
+
+    if (idx === 0) {
+      ctx.fillStyle = '#fff5cf';
+      ctx.fill();
+      ctx.strokeStyle = '#ffbf3f';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // 太陽アイコン + 2x
+      const sx = cx - 44;
+      ctx.fillStyle = '#ffa62b';
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(sx + Math.cos(a) * 28, cy + Math.sin(a) * 28, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.arc(sx, cy, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e87d1e';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#d95716';
+      ctx.font = '900 36px "M PLUS Rounded 1c", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('2倍', cx - 6, cy + 2);
+    } else if (idx === 1) {
+      ctx.fillStyle = '#e5f3ff';
+      ctx.fill();
+      ctx.strokeStyle = '#6eb8ff';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // 雨雲＆雨粒アイコン
+      const rx = cx - 42;
+      const ry = cy - 12;
+      ctx.fillStyle = '#7898bd';
+      ctx.beginPath();
+      ctx.arc(rx - 14, ry + 6, 13, 0, Math.PI * 2);
+      ctx.arc(rx + 14, ry + 6, 13, 0, Math.PI * 2);
+      ctx.arc(rx, ry - 4, 17, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#3392ff';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      for (const dx of [-14, 0, 14]) {
+        ctx.beginPath();
+        ctx.moveTo(rx + dx, ry + 22);
+        ctx.lineTo(rx + dx - 5, ry + 36);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#2d6ac4';
+      ctx.font = '900 34px "M PLUS Rounded 1c", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('あめ', cx - 8, cy + 2);
+    } else {
+      ctx.fillStyle = '#f2f5fa';
+      ctx.fill();
+      ctx.strokeStyle = '#a2b5cf';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // 雲アイコン
+      const kx = cx - 44;
+      const ky = cy + 4;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#7a94b8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(kx - 16, ky + 6, 14, 0, Math.PI * 2);
+      ctx.arc(kx + 16, ky + 6, 14, 0, Math.PI * 2);
+      ctx.arc(kx, ky - 5, 19, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#556987';
+      ctx.font = '900 34px "M PLUS Rounded 1c", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('くも', cx - 6, cy + 2);
+    }
+    ctx.restore();
+  }
+
+  _drawSlotReel(scrollOffset) {
+    const ctx = this.slotCtx;
+    const w = 256;
+    const h = 144;
+
+    ctx.fillStyle = '#fff9fc';
+    ctx.fillRect(0, 0, w, h);
+
+    // 縦ループスクロール描画
+    const baseIdx = Math.floor(scrollOffset);
+    const frac = scrollOffset - baseIdx;
+    const yCenter = h * 0.5;
+
+    this._drawSlotSymbol(ctx, baseIdx, yCenter + frac * h, w, h);
+    this._drawSlotSymbol(ctx, baseIdx + 1, yCenter + (frac - 1) * h, w, h);
+
+    // 窓上下のほんのり影（ドラム感）
+    const shadowTop = ctx.createLinearGradient(0, 0, 0, 22);
+    shadowTop.addColorStop(0, 'rgba(90, 50, 75, 0.22)');
+    shadowTop.addColorStop(1, 'rgba(90, 50, 75, 0)');
+    ctx.fillStyle = shadowTop;
+    ctx.fillRect(0, 0, w, 22);
+
+    const shadowBot = ctx.createLinearGradient(0, h - 22, 0, h);
+    shadowBot.addColorStop(0, 'rgba(90, 50, 75, 0)');
+    shadowBot.addColorStop(1, 'rgba(90, 50, 75, 0.22)');
+    ctx.fillStyle = shadowBot;
+    ctx.fillRect(0, h - 22, w, 22);
+
+    this.slotTex.needsUpdate = true;
+  }
+
+  _buildWeatherEffects() {
+    // 1. 太陽効果（得点率2倍）の黄金オーラ
+    this.sunEffectGroup = new THREE.Group();
+    this.sunEffectGroup.position.set(this.boardCenterX, 16.5, -0.95);
+    this.sunHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xffe066,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const sunHalo = new THREE.Mesh(new THREE.RingGeometry(7.0, 12.2, 48), this.sunHaloMat);
+    this.sunEffectGroup.add(sunHalo);
+
+    this.sunRaysEffectMat = new THREE.MeshBasicMaterial({
+      color: 0xffc642,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const rayGeo = new THREE.PlaneGeometry(1.1, 24.0);
+    for (let i = 0; i < 6; i++) {
+      const ray = new THREE.Mesh(rayGeo, this.sunRaysEffectMat);
+      ray.rotation.z = (i / 6) * Math.PI;
+      this.sunEffectGroup.add(ray);
+    }
+    this.sunEffectGroup.visible = false;
+    this.scene.add(this.sunEffectGroup);
+
+    // 2. 雨効果（盤面手前に降る雨スジ）
+    this.rainCount = 95;
+    const rainPositions = new Float32Array(this.rainCount * 6);
+    for (let i = 0; i < this.rainCount; i++) {
+      const rx = this.leftWallX + 0.4 + Math.random() * (this.laneDividerX - this.leftWallX - 0.8);
+      const ry = 2.0 + Math.random() * 32.0;
+      const rz = 0.6 + Math.random() * 1.3;
+      const len = 1.2 + Math.random() * 0.7;
+      this.rainDrops.push({ x: rx, y: ry, z: rz, speed: 25.0 + Math.random() * 8.0, len });
+      const idx = i * 6;
+      rainPositions[idx] = rx;
+      rainPositions[idx + 1] = ry;
+      rainPositions[idx + 2] = rz;
+      rainPositions[idx + 3] = rx - 0.14;
+      rainPositions[idx + 4] = ry - len;
+      rainPositions[idx + 5] = rz;
+    }
+    this.rainGeo = new THREE.BufferGeometry();
+    this.rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+    this.rainMat = new THREE.LineBasicMaterial({
+      color: 0xaad9ff,
+      transparent: true,
+      opacity: 0.72
+    });
+    this.rainMesh = new THREE.LineSegments(this.rainGeo, this.rainMat);
+    this.rainMesh.visible = false;
+    this.scene.add(this.rainMesh);
+
+    // 3. 雲効果（フリッパー部分ところどころに被さる立体雲）
+    this.flipperCloudGroup = new THREE.Group();
+    this.scene.add(this.flipperCloudGroup);
+
+    const puffGeo = new THREE.SphereGeometry(1, 14, 12);
+    this.flipperCloudMat = new THREE.MeshToonMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.94
+    });
+    this.flipperCloudShadeMat = new THREE.MeshToonMaterial({
+      color: 0xe6f2ff,
+      transparent: true,
+      opacity: 0.94
+    });
+
+    const cloudSpecs = [
+      { x: this.flipperLeftX + 1.0, y: 4.55, z: 1.55, s: 1.25, ampX: 0.55, speed: 1.1, phase: 0.0 },
+      { x: this.flipperRightX - 1.1, y: 4.25, z: 1.68, s: 1.3, ampX: 0.55, speed: 0.95, phase: 1.4 },
+      { x: this.boardCenterX, y: 5.55, z: 1.82, s: 1.45, ampX: 0.9, speed: 0.85, phase: 2.5 },
+      { x: this.flipperLeftX - 0.8, y: 5.9, z: 1.48, s: 1.05, ampX: 0.45, speed: 1.25, phase: 3.7 },
+      { x: this.flipperRightX + 0.6, y: 5.75, z: 1.52, s: 1.1, ampX: 0.45, speed: 1.15, phase: 4.9 },
+      { x: this.boardCenterX - 1.55, y: 3.25, z: 1.62, s: 1.0, ampX: 0.6, speed: 1.05, phase: 5.6 },
+      { x: this.boardCenterX + 1.65, y: 3.35, z: 1.72, s: 1.05, ampX: 0.6, speed: 1.2, phase: 0.8 }
+    ];
+
+    for (const sp of cloudSpecs) {
+      const cg = new THREE.Group();
+      cg.position.set(sp.x, sp.y, sp.z);
+      const puffs = [
+        [0, 0, 0, 1.35, 0.88, 0.72, this.flipperCloudMat],
+        [-0.95, -0.14, 0.05, 0.88, 0.72, 0.65, this.flipperCloudShadeMat],
+        [0.95, -0.12, -0.05, 0.92, 0.75, 0.65, this.flipperCloudShadeMat],
+        [0.15, 0.42, 0.04, 0.85, 0.72, 0.62, this.flipperCloudMat]
+      ];
+      for (const [px, py, pz, sx, sy, sz, mat] of puffs) {
+        const m = new THREE.Mesh(puffGeo, mat);
+        m.position.set(px, py, pz);
+        m.scale.set(sx, sy, sz);
+        cg.add(m);
+      }
+      cg.scale.setScalar(0.01);
+      this.flipperCloudGroup.add(cg);
+      this.flipperClouds.push({
+        group: cg,
+        baseX: sp.x,
+        baseY: sp.y,
+        targetScale: sp.s,
+        ampX: sp.ampX,
+        speed: sp.speed,
+        phase: sp.phase
+      });
+    }
+    this.flipperCloudGroup.visible = false;
+  }
+
+  _clearWeatherEffect() {
+    this.slotState = 'idle';
+    this.slotSpinTimer = 0;
+    this.activeWeather = null;
+    this.weatherTimer = 0;
+    this.pendingWeatherBanner = null;
+    this.cloudCoverMix = 0;
+    this.sunEffectMix = 0;
+
+    if (this.sunEffectGroup) this.sunEffectGroup.visible = false;
+    if (this.rainMesh) this.rainMesh.visible = false;
+    if (this.flipperCloudGroup) {
+      this.flipperCloudGroup.visible = false;
+      for (const c of this.flipperClouds) {
+        c.group.scale.setScalar(0.01);
+      }
+    }
+  }
+
+  _updateWeatherSlotAndEffects(dt, sound) {
+    // スロット回転と10秒効果タイマー管理
+    if (this.slotState === 'spinning') {
+      this.slotSpinTimer += dt;
+      const p = Math.min(1, this.slotSpinTimer / this.slotSpinDuration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      this.slotScrollOffset = THREE.MathUtils.lerp(this.slotStartOffset, this.slotTargetOffset, eased);
+
+      const step = Math.floor(this.slotScrollOffset);
+      if (step !== this.slotLastTickStep) {
+        this.slotLastTickStep = step;
+        if (sound && typeof sound.playPinballSlotTick === 'function') {
+          sound.playPinballSlotTick();
+        }
+      }
+
+      if (Math.abs(this.slotScrollOffset - this.slotLastDrawnOffset) > 0.005) {
+        this.slotLastDrawnOffset = this.slotScrollOffset;
+        this._drawSlotReel(this.slotScrollOffset);
+      }
+
+      // 回転中のランプ点滅
+      const blink = Math.floor(this.time * 14) % 2 === 0;
+      this.slotLampL.material.color.setHex(blink ? 0xffe875 : 0xff7aa8);
+      this.slotLampR.material.color.setHex(blink ? 0xff7aa8 : 0xffe875);
+      this.slotTriggerRingMat.opacity = 0.78;
+      this.slotTriggerRing.scale.setScalar(1.0 + Math.sin(this.time * 18) * 0.08);
+
+      if (p >= 1) {
+        this.slotScrollOffset = this.slotTargetOffset;
+        this.slotLastDrawnOffset = this.slotScrollOffset;
+        this._drawSlotReel(this.slotScrollOffset);
+
+        const weatherList = ['sun', 'rain', 'cloud'];
+        this.activeWeather = weatherList[this.slotTargetIndex];
+        this.slotState = 'active';
+        this.weatherTimer = this.weatherDuration;
+
+        if (sound && typeof sound.playPinballSlotResult === 'function') {
+          sound.playPinballSlotResult(this.activeWeather);
+        }
+
+        if (this.activeWeather === 'sun') {
+          this.pendingWeatherBanner = { text: '☀ 太陽スロット！ 10秒間 得点2倍！', type: 'sun' };
+        } else if (this.activeWeather === 'rain') {
+          this.pendingWeatherBanner = { text: '☔ 雨スロット！ 雨に押される！', type: 'night' };
+        } else {
+          this.pendingWeatherBanner = { text: '☁ 雲スロット！ 下が見えづらい！', type: 'damage' };
+        }
+      }
+    } else if (this.slotState === 'active') {
+      this.weatherTimer = Math.max(0, this.weatherTimer - dt);
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 8);
+      this.slotLampL.material.color.setHex(pulse > 0.5 ? 0xffffff : 0xffe066);
+      this.slotLampR.material.color.setHex(pulse > 0.5 ? 0xffffff : 0xffe066);
+      this.slotTriggerRingMat.opacity = 0.25;
+      this.slotTriggerRing.scale.setScalar(1.0);
+
+      if (this.weatherTimer <= 0) {
+        this.activeWeather = null;
+        this.slotState = 'idle';
+      }
+    } else {
+      // idle 待機状態
+      this.slotLampL.material.color.setHex(0xffe875);
+      this.slotLampR.material.color.setHex(0xffe875);
+      this.slotTriggerRingMat.opacity = 0.38 + Math.sin(this.time * 3.5) * 0.14;
+      this.slotTriggerRing.scale.setScalar(1.0 + Math.sin(this.time * 3.5) * 0.04);
+    }
+
+    // 太陽ビジュアル更新
+    const sunTarget = this.activeWeather === 'sun' ? 1.0 : 0.0;
+    this.sunEffectMix = THREE.MathUtils.lerp(this.sunEffectMix, sunTarget, Math.min(1, dt * 5.0));
+    if (this.sunEffectMix > 0.01) {
+      this.sunEffectGroup.visible = true;
+      this.sunEffectGroup.rotation.z = this.time * 0.45;
+      const sPulse = 1.0 + Math.sin(this.time * 4.2) * 0.06;
+      this.sunEffectGroup.scale.setScalar(sPulse);
+      this.sunHaloMat.opacity = 0.35 * this.sunEffectMix;
+      this.sunRaysEffectMat.opacity = 0.14 * this.sunEffectMix;
+    } else {
+      this.sunEffectGroup.visible = false;
+    }
+
+    // 雨ビジュアル更新
+    if (this.activeWeather === 'rain') {
+      this.rainMesh.visible = true;
+      const arr = this.rainGeo.attributes.position.array;
+      for (let i = 0; i < this.rainCount; i++) {
+        const drop = this.rainDrops[i];
+        drop.y -= drop.speed * dt;
+        drop.x -= 3.2 * dt;
+        if (drop.y < 1.8 || drop.x < this.leftWallX) {
+          drop.y = 33.5 + Math.random() * 2.5;
+          drop.x = this.leftWallX + 0.4 + Math.random() * (this.laneDividerX - this.leftWallX - 0.8);
+        }
+        const idx = i * 6;
+        arr[idx] = drop.x;
+        arr[idx + 1] = drop.y;
+        arr[idx + 3] = drop.x - 0.14;
+        arr[idx + 4] = drop.y - drop.len;
+      }
+      this.rainGeo.attributes.position.needsUpdate = true;
+    } else {
+      this.rainMesh.visible = false;
+    }
+
+    // フリッパー雲ビジュアル更新
+    const cloudTarget = this.activeWeather === 'cloud' ? 1.0 : 0.0;
+    this.cloudCoverMix = THREE.MathUtils.lerp(this.cloudCoverMix, cloudTarget, Math.min(1, dt * 4.5));
+    if (this.cloudCoverMix > 0.02) {
+      this.flipperCloudGroup.visible = true;
+      this.flipperCloudMat.opacity = 0.94 * this.cloudCoverMix;
+      this.flipperCloudShadeMat.opacity = 0.94 * this.cloudCoverMix;
+      for (const c of this.flipperClouds) {
+        c.group.position.x = c.baseX + Math.sin(this.time * c.speed + c.phase) * c.ampX;
+        c.group.position.y = c.baseY + Math.cos(this.time * c.speed * 0.8 + c.phase) * 0.24;
+        c.group.scale.setScalar(c.targetScale * this.cloudCoverMix);
+      }
+    } else {
+      this.flipperCloudGroup.visible = false;
     }
   }
 
@@ -712,7 +1207,6 @@ class MiniPinball {
     // ふわふわ移動する黒いトゲトゲ（当たると減点）
     const blackMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0e });
 
-    // 添付画像風：白い太リング＋斜めまぶたのジト目テクスチャ
     const eyeCanvas = document.createElement('canvas');
     eyeCanvas.width = 256;
     eyeCanvas.height = 128;
@@ -722,19 +1216,16 @@ class MiniPinball {
     const drawAngryEye = (cx, cy, tiltDir) => {
       eCtx.save();
       eCtx.translate(cx, cy);
-      // 白い輪
       eCtx.fillStyle = '#ffffff';
       eCtx.beginPath();
       eCtx.arc(0, 0, 26, 0, Math.PI * 2);
       eCtx.fill();
 
-      // 黒目（穴）
       eCtx.fillStyle = '#0a0a0e';
       eCtx.beginPath();
       eCtx.arc(tiltDir * -1.5, -1, 13.5, 0, Math.PI * 2);
       eCtx.fill();
 
-      // 上まぶたの斜めカット（外側が高く、内側が低い怒り目）
       eCtx.rotate(tiltDir * 0.28);
       eCtx.fillStyle = '#0a0a0e';
       eCtx.fillRect(-34, -34, 68, 25);
@@ -755,11 +1246,9 @@ class MiniPinball {
     const createSpikeMesh = () => {
       const g = new THREE.Group();
 
-      // 本体（真っ黒な丸）
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.68, 20, 16), blackMat);
       g.add(core);
 
-      // 外周に細長い鋭利なトゲをギッシリ放射状に配置
       const spikeRing = new THREE.Group();
       const coneGeo = new THREE.ConeGeometry(0.115, 0.56, 5);
       const count = 26;
@@ -772,7 +1261,6 @@ class MiniPinball {
         cone.quaternion.setFromUnitVectors(upVec, dir);
         spikeRing.add(cone);
       }
-      // 立体感を添える前後の小トゲ
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2 + 0.15;
         const dir = new THREE.Vector3(Math.cos(a) * 0.85, Math.sin(a) * 0.85, 0.35).normalize();
@@ -784,7 +1272,6 @@ class MiniPinball {
       }
       g.add(spikeRing);
 
-      // 目は正面に固定（回転しない）
       const eyeMesh = new THREE.Mesh(eyePlaneGeo, eyePlaneMat);
       eyeMesh.position.set(0, -0.02, 0.7);
       g.add(eyeMesh);
@@ -793,8 +1280,8 @@ class MiniPinball {
     };
 
     const spikeConfigs = [
-      { baseX: this.boardCenterX - 3.6, baseY: 14.8, ampX: 2.3, ampY: 1.1, speed: 1.25, phase: 0.0 },
-      { baseX: this.boardCenterX + 3.6, baseY: 10.8, ampX: 2.3, ampY: 1.0, speed: 1.45, phase: 2.2 },
+      { baseX: this.boardCenterX, baseY: 15.0, ampX: 8.2, ampY: 0.5, speed: 0.68, phase: 0.0 },
+      { baseX: this.boardCenterX, baseY: 13.9, ampX: 8.2, ampY: 0.4, speed: 0.78, phase: Math.PI },
       { baseX: this.boardCenterX, baseY: 28.0, ampX: 4.0, ampY: 0.55, speed: 1.35, phase: 1.1 }
     ];
 
@@ -937,7 +1424,6 @@ class MiniPinball {
       const mesh = new THREE.Mesh(extrude, bodyMat);
       this.scene.add(mesh);
 
-      // 弾く斜辺を強調する棒
       const dx = sd.bx - sd.ax;
       const dy = sd.by - sd.ay;
       const len = Math.hypot(dx, dy);
@@ -1212,7 +1698,8 @@ class MiniPinball {
   _addScore(basePts) {
     const mult = this.getComboMultiplier();
     const nightBonus = this.isNight ? 1.2 : 1.0;
-    const pts = Math.round(basePts * mult * nightBonus);
+    const sunBonus = this.activeWeather === 'sun' ? 2.0 : 1.0;
+    const pts = Math.round(basePts * mult * nightBonus * sunBonus);
     this.score += pts;
     return pts;
   }
@@ -1259,6 +1746,12 @@ class MiniPinball {
     this.rainbowGuardTimer = 0;
     this.rainbowBounceCooldown = 0;
     this.rainbowGuardGroup.visible = false;
+
+    this._clearWeatherEffect();
+    this.slotScrollOffset = 0;
+    this.slotLastDrawnOffset = 0;
+    this.slotLastTickStep = -1;
+    this._drawSlotReel(0);
 
     // ギミックリセット
     for (const b of this.bumpers) {
@@ -1428,8 +1921,9 @@ class MiniPinball {
     let gotSky = 0;
     let eventBanner = null;
 
-    // 重力（2.5D垂直盤面：キビキビ落ちる強めの重力）
-    v.y -= 34.5 * subDt;
+    // 重力（2.5D垂直盤面：雨効果中はメイン盤面内で下に押される）
+    const rainPush = (this.activeWeather === 'rain' && p.x < this.laneDividerX) ? 12.5 : 0;
+    v.y -= (30.5 + rainPush) * subDt;
     v.x *= Math.exp(-0.06 * subDt);
     v.z = 0;
 
@@ -1510,7 +2004,6 @@ class MiniPinball {
 
     // 5. スリングショット（三角バンパー）
     for (const sl of this.slingshots) {
-      // 斜辺（a -> b）に当たったら勢いよく斜め上へ弾き返す
       const cpTop = this._closestPointOnSegment(p.x, p.y, sl.ax, sl.ay, sl.bx, sl.by);
       const dTop = Math.hypot(p.x - cpTop.cx, p.y - cpTop.cy);
       const minTop = r + 0.2;
@@ -1527,8 +2020,8 @@ class MiniPinball {
         if (sl.cooldown <= 0 && (nx * sl.nx + ny * sl.ny) > 0.2) {
           sl.cooldown = 0.16;
           sl.hitAnim = 1.0;
-          v.x = sl.nx * 19.0;
-          v.y = sl.ny * 10.5;
+          v.x = sl.nx * 18.5;
+          v.y = 14.5;
           this.combo++;
           this.comboDecayTimer = 3.2;
           this._addScore(6);
@@ -1537,7 +2030,6 @@ class MiniPinball {
           sound.playPinballBumper(this.combo);
         }
       } else {
-        // 他の2辺は通常壁として扱う
         for (const [x1, y1, x2, y2] of [[sl.bx, sl.by, sl.cx, sl.cy], [sl.cx, sl.cy, sl.ax, sl.ay]]) {
           const cp = this._closestPointOnSegment(p.x, p.y, x1, y1, x2, y2);
           const d = Math.hypot(p.x - cp.cx, p.y - cp.cy);
@@ -1572,7 +2064,6 @@ class MiniPinball {
         p.x += nx * (minD - dist);
         p.y += ny * (minD - dist);
 
-        // 接触点でのフリッパー表面速度
         const rx = cp.cx - pivotX;
         const ry = cp.cy - this.flipperPivotY;
         const surfVx = -angVel * ry;
@@ -1588,10 +2079,10 @@ class MiniPinball {
           v.x -= (1 + rest) * relVn * nx;
           v.y -= (1 + rest) * relVn * ny;
           if (isSwingingUp) {
-            const lever = 0.55 + cp.t * 0.75;
-            v.y = Math.max(v.y, 31.5 * lever);
+            const lever = 0.78 + cp.t * 0.55;
+            v.y = Math.max(v.y, 34.5 * lever);
             v.x += (isLeft ? 1 : -1) * (1.8 - cp.t * 4.2);
-            this.combo = 0; // フリッパーで弾き直すとコンボ一区切り
+            this.combo = 0;
             player.triggerSquash(1.42);
             player.setExpression('happy', 0.4);
             this._spawnBurst(cp.cx, cp.cy, 0xffffff, 5, 5.0);
@@ -1624,7 +2115,6 @@ class MiniPinball {
       if (dist < minD && dist > 0.0001) {
         let nx = dx / dist;
         let ny = dy / dist;
-        // 真上で無限垂直跳ねしないようわずかに左右へ逃がす
         if (Math.abs(nx) < 0.14 && ny > 0.5) {
           nx = (dx >= 0 ? 1 : -1) * 0.22;
           const nLen = Math.hypot(nx, ny) || 1;
@@ -1633,9 +2123,9 @@ class MiniPinball {
         }
         p.x = b.x + nx * minD;
         p.y = b.y + ny * minD;
-        const outSpeed = Math.max(12.5, Math.min(18.5, Math.hypot(v.x, v.y) * 0.9));
+        const outSpeed = Math.max(15.5, Math.min(21.5, Math.hypot(v.x, v.y) * 0.92));
         v.x = nx * outSpeed;
-        v.y = ny * outSpeed + 0.8;
+        v.y = ny * outSpeed + 2.4;
 
         if (b.cooldown <= 0) {
           b.cooldown = 0.14;
@@ -1648,6 +2138,24 @@ class MiniPinball {
           this._spawnBurst(b.x + nx * b.r, b.y + ny * b.r, 0xff708a, 8, 7.0);
           sound.playPinballBumper(this.combo);
         }
+      }
+    }
+
+    // 8.5 1行スロット通過判定（当たり判定なし：待機中のみ反応し2秒回転開始）
+    if (this.slotState === 'idle') {
+      const dx = p.x - this.slotPos.x;
+      const dy = p.y - this.slotPos.y;
+      if (Math.abs(dx) < 1.35 + r * 0.5 && Math.abs(dy) < 0.85 + r * 0.5) {
+        this.slotState = 'spinning';
+        this.slotSpinTimer = 0;
+        this.slotTargetIndex = Math.floor(Math.random() * 3);
+        this.slotStartOffset = this.slotScrollOffset;
+        const startMod = ((Math.round(this.slotStartOffset) % 3) + 3) % 3;
+        const delta = (this.slotTargetIndex - startMod + 3) % 3;
+        this.slotTargetOffset = Math.round(this.slotStartOffset) + 18 + delta;
+        this.slotLastTickStep = Math.floor(this.slotStartOffset);
+        this._spawnBurst(this.slotPos.x, this.slotPos.y, 0xffe066, 10, 6.5);
+        sound.playPinballSlotTick();
       }
     }
 
@@ -1730,13 +2238,13 @@ class MiniPinball {
         v.y = ny * 10.5;
         if (s.cooldown <= 0) {
           s.cooldown = 0.85;
-          this.score = Math.max(0, this.score - 15);
+          this.score = Math.max(0, this.score - 10);
           this.combo = 0;
           player.triggerSquash(0.68);
           player.setExpression('land', 0.55);
           this._spawnBurst(s.x, s.y, 0x7c5cff, 10, 7.5);
           sound.playPinballSpike();
-          eventBanner = { text: 'トゲトゲにあたった！ -15', type: 'damage' };
+          eventBanner = { text: 'トゲトゲにあたった！ -10', type: 'damage' };
         }
       }
     }
@@ -1842,11 +2350,13 @@ class MiniPinball {
 
     this._updateDayNightVisuals(dt);
     this._updateGimmickAnimations(dt);
+    this._updateWeatherSlotAndEffects(dt, sound);
 
     let gotSky = 0;
     let justGoal = false;
     let showChoices = false;
-    let eventBanner = null;
+    let eventBanner = this.pendingWeatherBanner;
+    this.pendingWeatherBanner = null;
 
     if (this.runState === 'launch_ready') {
       const jumpHeld = controls.isJumpHolding();
@@ -1895,12 +2405,14 @@ class MiniPinball {
         combo: this.combo,
         multiplier: this.getComboMultiplier(),
         isNight: this.isNight,
+        weather: this.activeWeather,
+        weatherTimeLeft: this.weatherTimer,
         chargeRatio: this.isChargingLaunch ? this.launchCharge / this.launchChargeMax : 0,
         gotSky: 0,
         justGoal: false,
         showChoices: false,
         isNewRecord: false,
-        eventBanner: null
+        eventBanner
       };
     }
 
@@ -1952,6 +2464,7 @@ class MiniPinball {
         player.triggerSquash(0.65);
         player.setExpression('happy', 1.2);
 
+        this._clearWeatherEffect();
         this.runState = 'goal_wait';
         this.goalTimer = 0;
         this.goalChoiceShown = false;
@@ -1977,6 +2490,8 @@ class MiniPinball {
       combo: this.combo,
       multiplier: this.getComboMultiplier(),
       isNight: this.isNight,
+      weather: this.activeWeather,
+      weatherTimeLeft: this.weatherTimer,
       chargeRatio: 0,
       gotSky,
       justGoal,

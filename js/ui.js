@@ -37,6 +37,7 @@ class UIManager {
     this.pinballScoreValueEl = document.getElementById('pinball-score-value');
     this.pinballComboPillEl = document.getElementById('pinball-combo-pill');
     this.pinballPhasePillEl = document.getElementById('pinball-phase-pill');
+    this.pinballWeatherPillEl = document.getElementById('pinball-weather-pill');
     this.pinballEventPopEl = document.getElementById('pinball-event-pop');
     this.pinballChargeGuideEl = document.getElementById('pinball-charge-guide');
     this.pinballChargeFillEl = document.getElementById('pinball-charge-fill');
@@ -796,7 +797,7 @@ class UIManager {
     this.flyResultBadgeEl.classList.add('hidden');
   }
 
-  updatePinballUI(scoreText, combo, mult, isNight, runState, chargeRatio) {
+  updatePinballUI(scoreText, combo, mult, isNight, runState, chargeRatio, weather = null, weatherTimeLeft = 0) {
     if (this.pinballHudEl) {
       this.pinballHudEl.classList.remove('hidden');
     }
@@ -813,6 +814,22 @@ class UIManager {
     if (this.pinballPhasePillEl) {
       this.pinballPhasePillEl.classList.toggle('night', !!isNight);
       this.pinballPhasePillEl.textContent = isNight ? '🌙 よる (+20%)' : '☀ ひる';
+    }
+    if (this.pinballWeatherPillEl) {
+      const hasWeather = !!weather && weatherTimeLeft > 0;
+      this.pinballWeatherPillEl.classList.toggle('hidden', !hasWeather);
+      this.pinballWeatherPillEl.classList.remove('sun', 'rain', 'cloud');
+      if (hasWeather) {
+        const sec = Math.max(1, Math.ceil(weatherTimeLeft));
+        this.pinballWeatherPillEl.classList.add(weather);
+        if (weather === 'sun') {
+          this.pinballWeatherPillEl.textContent = `☀ 2倍 ${sec}s`;
+        } else if (weather === 'rain') {
+          this.pinballWeatherPillEl.textContent = `☔ あめ ${sec}s`;
+        } else {
+          this.pinballWeatherPillEl.textContent = `☁ くもり ${sec}s`;
+        }
+      }
     }
 
     const isLaunch = runState === 'launch_ready';
@@ -871,6 +888,10 @@ class UIManager {
 
   hidePinballUI() {
     if (this.pinballHudEl) this.pinballHudEl.classList.add('hidden');
+    if (this.pinballWeatherPillEl) {
+      this.pinballWeatherPillEl.classList.add('hidden');
+      this.pinballWeatherPillEl.classList.remove('sun', 'rain', 'cloud');
+    }
     if (this.pinballEventPopEl) this.pinballEventPopEl.classList.add('hidden');
     this.pinballEventPopTimer = 0;
     if (this.pinballChargeGuideEl) this.pinballChargeGuideEl.classList.add('hidden');

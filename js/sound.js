@@ -477,6 +477,26 @@ class SoundManager {
     this.playFlyResult(isNewRecord);
   }
 
+  playPinballSlotTick() {
+    this.init();
+    this.playTone(740, 880, 0.045, 'triangle', 0.09, 0);
+  }
+
+  playPinballSlotResult(weather) {
+    this.init();
+    if (weather === 'sun') {
+      this.playTone(587.33, 587.33, 0.09, 'triangle', 0.14, 0);
+      this.playTone(783.99, 783.99, 0.09, 'triangle', 0.14, 0.07);
+      this.playTone(1174.66, 1174.66, 0.24, 'sine', 0.16, 0.14);
+    } else if (weather === 'rain') {
+      this.playTone(523.25, 440.0, 0.12, 'sine', 0.13, 0);
+      this.playTone(440.0, 349.23, 0.18, 'triangle', 0.12, 0.08);
+    } else {
+      this.playTone(493.88, 523.25, 0.12, 'sine', 0.12, 0);
+      this.playTone(659.25, 587.33, 0.18, 'sine', 0.12, 0.08);
+    }
+  }
+
   startBgm() {
     if (!this.enabled) return;
     this.init();

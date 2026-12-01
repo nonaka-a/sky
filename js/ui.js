@@ -113,31 +113,52 @@ class UIManager {
     if (this.btnPinballBack) stopProp(this.btnPinballBack);
     if (this.btnPinballRetry) stopProp(this.btnPinballRetry);
 
+    this._flipperResetters = [];
     const bindFlipperBtn = (btn, side) => {
       if (!btn) return;
-      let activePid = null;
+      const activePids = new Set();
+
+      const resetState = () => {
+        activePids.clear();
+        btn.classList.remove('pressed');
+        if (game.miniPinball) game.miniPinball.setFlipperInput(side, false);
+      };
+      this._flipperResetters.push(resetState);
+
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (activePid !== null) return;
-        activePid = e.pointerId;
+        activePids.add(e.pointerId);
         try {
           btn.setPointerCapture(e.pointerId);
         } catch (err) {}
         btn.classList.add('pressed');
         if (game.miniPinball) game.miniPinball.setFlipperInput(side, true);
       });
+
       const release = (e) => {
-        if (e && typeof e.pointerId === 'number' && activePid !== null && e.pointerId !== activePid) return;
-        activePid = null;
-        btn.classList.remove('pressed');
-        if (game.miniPinball) game.miniPinball.setFlipperInput(side, false);
+        if (e && typeof e.pointerId === 'number') {
+          if (!activePids.has(e.pointerId)) return;
+          activePids.delete(e.pointerId);
+        } else {
+          activePids.clear();
+        }
+        if (activePids.size === 0) {
+          btn.classList.remove('pressed');
+          if (game.miniPinball) game.miniPinball.setFlipperInput(side, false);
+        }
       };
+
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
     };
     bindFlipperBtn(this.btnFlipperLeft, 'left');
     bindFlipperBtn(this.btnFlipperRight, 'right');
+    window.addEventListener('blur', () => {
+      for (const fn of this._flipperResetters) fn();
+    });
 
     if (this.btnPinballBack) {
       this.btnPinballBack.addEventListener('click', (e) => {
@@ -846,11 +867,12 @@ class UIManager {
 
     if (this.btnFlipperLeft) {
       this.btnFlipperLeft.classList.toggle('hidden', !isPlaying);
-      if (!isPlaying) this.btnFlipperLeft.classList.remove('pressed');
     }
     if (this.btnFlipperRight) {
       this.btnFlipperRight.classList.toggle('hidden', !isPlaying);
-      if (!isPlaying) this.btnFlipperRight.classList.remove('pressed');
+    }
+    if (!isPlaying && this._flipperResetters) {
+      for (const fn of this._flipperResetters) fn();
     }
 
     // ピンボール中の標準操作コントロール制御（カメラ操作不可・発射時のみジャンプボタン）
@@ -897,11 +919,12 @@ class UIManager {
     if (this.pinballChargeGuideEl) this.pinballChargeGuideEl.classList.add('hidden');
     if (this.btnFlipperLeft) {
       this.btnFlipperLeft.classList.add('hidden');
-      this.btnFlipperLeft.classList.remove('pressed');
     }
     if (this.btnFlipperRight) {
       this.btnFlipperRight.classList.add('hidden');
-      this.btnFlipperRight.classList.remove('pressed');
+    }
+    if (this._flipperResetters) {
+      for (const fn of this._flipperResetters) fn();
     }
     if (this.pinballResultEl) this.pinballResultEl.classList.add('hidden');
     if (this.pinballResultBadgeEl) this.pinballResultBadgeEl.classList.add('hidden');

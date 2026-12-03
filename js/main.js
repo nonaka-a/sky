@@ -1240,7 +1240,7 @@ class MaimaiGame {
 
       this._syncWingsButtonAndEquip();
       this.miniGiantRace.startNewRun(this.player);
-      this.ui.setRaceControlsMode(true, false);
+      this.ui.setRaceControlsMode(true, false, false);
       this.ui.updateRaceHud(6);
       this.ui.showDialogue(
         '虹をわたって一周して、またこの島に戻ってくるんだよぉ',
@@ -1258,6 +1258,12 @@ class MaimaiGame {
       this.ui.setRespawnFlash(false);
       this.isAreaTransitioning = false;
     }, 240);
+  }
+
+  quitGiantRace() {
+    this.isPaused = false;
+    if (this.currentArea !== 'mini_giantRace' || this.isAreaTransitioning) return;
+    this._returnToGiantIslandFromRace();
   }
 
   _returnToGiantIslandFromRace() {
@@ -2095,7 +2101,7 @@ class MaimaiGame {
       );
 
       if (res.runState === 'intro_dialogue') {
-        this.ui.setRaceControlsMode(true, false);
+        this.ui.setRaceControlsMode(true, false, false);
         this.ui.updateRaceHud(6);
         this.ui.showDialogue(
           '虹をわたって一周して、またこの島に戻ってくるんだよぉ',
@@ -2109,12 +2115,12 @@ class MaimaiGame {
         this.ui.hideRaceCenterBanner();
       } else if (res.runState === 'countdown') {
         this.ui.hideDialogue();
-        this.ui.setRaceControlsMode(true, false);
+        this.ui.setRaceControlsMode(true, false, false);
         this.ui.updateRaceHud(6);
         this.ui.showRaceCenterBanner(res.countdownText, 'count', '');
       } else if (res.runState === 'racing') {
         this.ui.hideDialogue();
-        this.ui.setRaceControlsMode(true, true);
+        this.ui.setRaceControlsMode(true, true, true);
         this.ui.updateRaceHud(res.rank);
         if (res.countdownText) {
           this.ui.showRaceCenterBanner(res.countdownText, 'start', '');
@@ -2123,12 +2129,12 @@ class MaimaiGame {
         }
       } else if (res.runState === 'goal_result') {
         this.ui.hideDialogue();
-        this.ui.setRaceControlsMode(true, false);
+        this.ui.setRaceControlsMode(true, false, false);
         this.ui.updateRaceHud(res.finalRank);
         this.ui.showRaceCenterBanner(
-          `${res.finalRank}い！`,
+          `${res.finalRank}位！`,
           'goal',
-          res.finalRank === 1 ? '1い ゆうしょう！' : 'ゴール！'
+          res.finalRank === 1 ? '1位 ゆうしょう！' : 'ゴール！'
         );
       }
 

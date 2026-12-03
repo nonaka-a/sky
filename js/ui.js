@@ -57,6 +57,10 @@ class UIManager {
     this.raceCenterBannerEl = document.getElementById('race-center-banner');
     this.raceCenterMainEl = document.getElementById('race-center-main');
     this.raceCenterSubEl = document.getElementById('race-center-sub');
+    this.btnRaceQuit = document.getElementById('btn-race-quit');
+    this.raceQuitModal = document.getElementById('race-quit-modal');
+    this.btnRaceQuitConfirm = document.getElementById('btn-race-quit-confirm');
+    this.btnRaceQuitCancel = document.getElementById('btn-race-quit-cancel');
 
     this.leftTouchZoneEl = document.getElementById('left-touch-zone');
     this.rightTouchZoneEl = document.getElementById('right-touch-zone');
@@ -123,6 +127,33 @@ class UIManager {
     if (this.btnFlipperRight) stopProp(this.btnFlipperRight);
     if (this.btnPinballBack) stopProp(this.btnPinballBack);
     if (this.btnPinballRetry) stopProp(this.btnPinballRetry);
+    if (this.btnRaceQuit) {
+      stopProp(this.btnRaceQuit);
+      this.btnRaceQuit.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (!game.isPlaying || game.isPaused || game.currentArea !== 'mini_giantRace' || game.isAreaTransitioning) return;
+        game.sound.playClick();
+        game.isPaused = true;
+        game.controls.reset();
+        if (this.raceQuitModal) this.raceQuitModal.classList.remove('hidden');
+      });
+    }
+    if (this.btnRaceQuitConfirm) {
+      this.btnRaceQuitConfirm.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        if (this.raceQuitModal) this.raceQuitModal.classList.add('hidden');
+        game.quitGiantRace();
+      });
+    }
+    if (this.btnRaceQuitCancel) {
+      this.btnRaceQuitCancel.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        if (this.raceQuitModal) this.raceQuitModal.classList.add('hidden');
+        game.isPaused = false;
+      });
+    }
 
     this.hud.addEventListener(
       'pointerdown',
@@ -877,7 +908,7 @@ class UIManager {
   updateRaceHud(rank) {
     if (!this.raceHudEl || !this.raceRankValueEl) return;
     this.raceHudEl.classList.remove('hidden');
-    this.raceRankValueEl.textContent = `${rank}い`;
+    this.raceRankValueEl.textContent = `${rank}位`;
     this.raceRankValueEl.classList.remove('rank-1', 'rank-2', 'rank-3');
     if (rank === 1) this.raceRankValueEl.classList.add('rank-1');
     else if (rank === 2) this.raceRankValueEl.classList.add('rank-2');
@@ -921,7 +952,10 @@ class UIManager {
     if (this.raceCenterSubEl) this.raceCenterSubEl.classList.add('hidden');
   }
 
-  setRaceControlsMode(active, allowInput = true) {
+  setRaceControlsMode(active, allowInput = true, showQuit = false) {
+    if (this.btnRaceQuit) {
+      this.btnRaceQuit.classList.toggle('hidden', !(active && showQuit));
+    }
     if (active) {
       if (this.rightTouchZoneEl) this.rightTouchZoneEl.classList.add('hidden');
       if (this.leftTouchZoneEl) this.leftTouchZoneEl.classList.toggle('hidden', !allowInput);
@@ -943,7 +977,8 @@ class UIManager {
   hideRaceUI() {
     this.hideRaceHud();
     this.hideRaceCenterBanner();
-    this.setRaceControlsMode(false, true);
+    if (this.raceQuitModal) this.raceQuitModal.classList.add('hidden');
+    this.setRaceControlsMode(false, true, false);
   }
 
   updatePinballUI(scoreText, combo, mult, isNight, runState, chargeRatio, weather = null, weatherTimeLeft = 0) {

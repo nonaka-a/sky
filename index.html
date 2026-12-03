@@ -120,11 +120,13 @@
         </div>
       </div>
 
-      <!-- デカまいまいレース：順位HUD＆中央カウントダウン/ゴール表示 -->
+      <!-- デカまいまいレース：中断ボタン・順位HUD＆中央カウントダウン/ゴール表示 -->
+      <button id="btn-race-quit" class="btn-race-quit hidden" aria-label="レースをやめる">
+        <span>レースをやめる</span>
+      </button>
       <div id="race-hud" class="race-hud hidden">
-        <span class="race-hud-label">RACE</span>
-        <span id="race-rank-value" class="race-rank-value">1い</span>
-        <span class="race-rank-total">/ 6</span>
+        <span id="race-rank-value" class="race-rank-value">1位</span>
+        <span class="race-rank-total">/ 6位</span>
       </div>
       <div id="race-center-banner" class="race-center-banner hidden" aria-live="polite">
         <div id="race-center-main" class="race-center-main">3</div>
@@ -607,6 +609,24 @@
             <div id="minigame-record-list" class="setting-list minigame-record-list"></div>
             <button id="btn-back-settings-main" class="btn-primary btn-close">
               <span>もどる</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- レース中断確認モーダル -->
+    <div id="race-quit-modal" class="overlay-screen hidden">
+      <div class="modal-card">
+        <div class="card-inner-frame">
+          <h2 class="modal-title">レースをやめる</h2>
+          <p class="join-desc">レースをちゅうだんして<br>もどりますか？</p>
+          <div class="join-actions">
+            <button id="btn-race-quit-confirm" class="btn-primary">
+              <span>やめる</span>
+            </button>
+            <button id="btn-race-quit-cancel" class="btn-primary btn-close">
+              <span>つづける</span>
             </button>
           </div>
         </div>

@@ -10,7 +10,8 @@ class SoundManager {
       mini_skySlider: { url: 'sounds/mini_skySlider_BGM.mp3', volume: 0.26 },
       mini_flyContest: { url: 'sounds/mini_fly_BGM.mp3', volume: 0.42 },
       mini_pinball: { url: 'sounds/BGM_pinball.mp3', volume: 0.42 },
-      giant_island: { url: 'sounds/BGM_giant.mp3', volume: 0.42 }
+      giant_island: { url: 'sounds/BGM_giant.mp3', volume: 0.42 },
+      mini_giantRace: { url: 'sounds/BGM_giantRace.mp3', volume: 0.42 }
     };
     this.bgmBuffers = {};
     this.bgmLoadPromises = {};
@@ -23,6 +24,7 @@ class SoundManager {
     this.flyBgmAudio = null;
     this.pinballBgmAudio = null;
     this.giantBgmAudio = null;
+    this.giantRaceBgmAudio = null;
     this.fireworkFiles = [
       'sounds/firework.mp3',
       'sounds/firework_s.mp3',
@@ -75,6 +77,15 @@ class SoundManager {
     return this.pinballBgmAudio;
   }
 
+  _ensureGiantRaceBgm() {
+    if (!this.giantRaceBgmAudio && typeof Audio !== 'undefined') {
+      this.giantRaceBgmAudio = new Audio('sounds/BGM_giantRace.mp3');
+      this.giantRaceBgmAudio.loop = true;
+      this.giantRaceBgmAudio.volume = 0.42;
+    }
+    return this.giantRaceBgmAudio;
+  }
+
   _loadBgmBuffer(mode) {
     if (this.bgmBuffers[mode]) {
       return Promise.resolve(this.bgmBuffers[mode]);
@@ -120,6 +131,7 @@ class SoundManager {
     this._loadBgmBuffer('mini_flyContest');
     this._loadBgmBuffer('mini_pinball');
     this._loadBgmBuffer('giant_island');
+    this._loadBgmBuffer('mini_giantRace');
   }
 
   _stopCurrentWebAudioBgm() {
@@ -199,6 +211,14 @@ class SoundManager {
       }
       return;
     }
+    if (mode === 'mini_giantRace') {
+      const audio = this._ensureGiantRaceBgm();
+      if (audio) {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+      }
+      return;
+    }
     const defaultAudio = this._ensureDefaultBgm();
     if (defaultAudio && defaultAudio.paused) {
       defaultAudio.play().catch(() => {});
@@ -215,7 +235,9 @@ class SoundManager {
             ? 'mini_pinball'
             : mode === 'giant_island'
               ? 'giant_island'
-              : 'default';
+              : mode === 'mini_giantRace'
+                ? 'mini_giantRace'
+                : 'default';
     if (this.bgmMode === nextMode) return;
     this.bgmMode = nextMode;
     if (this.isPlayingBgm && this.enabled) {
@@ -497,6 +519,34 @@ class SoundManager {
     }
   }
 
+  playRaceCountdown(isStart = false) {
+    this.init();
+    if (isStart) {
+      this.playTone(1046.5, 1046.5, 0.34, 'triangle', 0.18, 0);
+      this.playTone(1318.51, 1318.51, 0.32, 'sine', 0.14, 0.03);
+      this.playTone(1567.98, 1567.98, 0.36, 'sine', 0.13, 0.06);
+    } else {
+      this.playTone(523.25, 523.25, 0.15, 'triangle', 0.15, 0);
+    }
+  }
+
+  playRaceFinish(rank = 1) {
+    this.init();
+    if (rank === 1) {
+      this.playTone(523.25, 523.25, 0.11, 'triangle', 0.15, 0);
+      this.playTone(659.25, 659.25, 0.11, 'triangle', 0.15, 0.09);
+      this.playTone(783.99, 783.99, 0.12, 'triangle', 0.15, 0.18);
+      this.playTone(1046.5, 1046.5, 0.38, 'sine', 0.17, 0.27);
+    } else if (rank <= 3) {
+      this.playTone(523.25, 523.25, 0.11, 'sine', 0.14, 0);
+      this.playTone(659.25, 659.25, 0.13, 'sine', 0.14, 0.09);
+      this.playTone(783.99, 783.99, 0.28, 'triangle', 0.14, 0.18);
+    } else {
+      this.playTone(440.0, 440.0, 0.12, 'sine', 0.12, 0);
+      this.playTone(523.25, 523.25, 0.24, 'triangle', 0.12, 0.1);
+    }
+  }
+
   startBgm() {
     if (!this.enabled) return;
     this.init();
@@ -555,6 +605,10 @@ class SoundManager {
     if (this.giantBgmAudio) {
       this.giantBgmAudio.pause();
       this.giantBgmAudio.currentTime = 0;
+    }
+    if (this.giantRaceBgmAudio) {
+      this.giantRaceBgmAudio.pause();
+      this.giantRaceBgmAudio.currentTime = 0;
     }
   }
 }

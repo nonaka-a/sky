@@ -120,6 +120,17 @@
         </div>
       </div>
 
+      <!-- デカまいまいレース：順位HUD＆中央カウントダウン/ゴール表示 -->
+      <div id="race-hud" class="race-hud hidden">
+        <span class="race-hud-label">RACE</span>
+        <span id="race-rank-value" class="race-rank-value">1い</span>
+        <span class="race-rank-total">/ 6</span>
+      </div>
+      <div id="race-center-banner" class="race-center-banner hidden" aria-live="polite">
+        <div id="race-center-main" class="race-center-main">3</div>
+        <div id="race-center-sub" class="race-center-sub hidden">ゴール！</div>
+      </div>
+
       <!-- ふれあいテキストウィンドウ -->
       <div id="dialogue-box" class="dialogue-box hidden" aria-live="polite">
         <div class="dialogue-inner">
@@ -174,6 +185,16 @@
               <ellipse cx="31.5" cy="30.5" rx="2.2" ry="1.2" fill="#ff829b" opacity="0.65"/>
               <path d="M21 31.5Q24 34.5 27 31.5" fill="none" stroke="#9e504b" stroke-width="2" stroke-linecap="round"/>
             </svg>
+            <svg id="dialogue-avatar-giant-red" class="hidden" viewBox="0 0 48 48" width="38" height="38">
+              <circle cx="24" cy="24" r="20" fill="#f23b3b" stroke="#3b0d0c" stroke-width="3"/>
+              <circle cx="18.2" cy="21" r="2.7" fill="#330808"/>
+              <circle cx="29.8" cy="21" r="2.7" fill="#330808"/>
+              <circle cx="17.3" cy="20" r="1.0" fill="#ffffff"/>
+              <circle cx="28.9" cy="20" r="1.0" fill="#ffffff"/>
+              <ellipse cx="14.5" cy="25.5" rx="2.5" ry="1.4" fill="#ff8296" opacity="0.7"/>
+              <ellipse cx="33.5" cy="25.5" rx="2.5" ry="1.4" fill="#ff8296" opacity="0.7"/>
+              <path d="M18 26Q24 27.8 30 26Q28.2 33 24 33Q19.8 33 18 26Z" fill="#4a0b0b" stroke="#330808" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
           </div>
           <div class="dialogue-content">
             <div id="dialogue-speaker" class="dialogue-speaker">ハートちゃん</div>
@@ -182,6 +203,7 @@
               <button id="btn-dialogue-yes" class="btn-dialogue-choice btn-choice-yes">うん</button>
               <button id="btn-dialogue-no" class="btn-dialogue-choice btn-choice-no">またこんど</button>
             </div>
+            <div id="dialogue-tap-hint" class="dialogue-tap-hint hidden">タップしてつづく ▼</div>
           </div>
         </div>
       </div>
@@ -613,6 +635,7 @@
   <script src="js/mini_skySlider.js"></script>
   <script src="js/mini_flyContest.js"></script>
   <script src="js/mini_pinball.js"></script>
+  <script src="js/mini_giantRace.js"></script>
   <script src="js/controls.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/ui.js"></script>

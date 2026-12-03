@@ -28,6 +28,8 @@ class GiantMaimai {
 
     this.squashY = 1.0;
     this.squashVel = 0;
+    this.isTalking = false;
+    this.talkLookTarget = new THREE.Vector3();
 
     this.expression = 'normal';
     this.exprTimer = 0;
@@ -215,6 +217,13 @@ class GiantMaimai {
     this.squashVel = 0;
   }
 
+  setTalking(talking, lookPos = null) {
+    this.isTalking = !!talking;
+    if (lookPos) {
+      this.talkLookTarget.copy(lookPos);
+    }
+  }
+
   reset(island) {
     const gy = island.getGroundHeightAt(this.initialPos.x, this.initialPos.z);
     this.position.set(this.initialPos.x, gy + this.radius, this.initialPos.z);
@@ -225,6 +234,7 @@ class GiantMaimai {
     this.isMoving = true;
     this.isPreparingJump = false;
     this.prepareJumpTimer = 0;
+    this.isTalking = false;
     this.squashY = 1.0;
     this.squashVel = 0;
     this.remoteTargetPos.copy(this.position);
@@ -252,9 +262,21 @@ class GiantMaimai {
       this._drawFace(this.expression, this.isBlinking);
     }
 
-    // 島内をゆっくり散策＆ときどき重いジャンプ
+    // 島内をゆっくり散策＆ときどき重いジャンプ（会話中はその場で停止して向き合う）
     if (this.isGrounded) {
-      if (this.isPreparingJump) {
+      if (this.isTalking) {
+        this.isPreparingJump = false;
+        const decay = Math.exp(-8.0 * dt);
+        this.velocity.x *= decay;
+        this.velocity.z *= decay;
+        const lookRef = playerPos || this.talkLookTarget;
+        this.targetYaw = Math.atan2(lookRef.x - this.position.x, lookRef.z - this.position.z);
+        const yawDiff = Math.atan2(
+          Math.sin(this.targetYaw - this.facingYaw),
+          Math.cos(this.targetYaw - this.facingYaw)
+        );
+        this.facingYaw += yawDiff * Math.min(1, dt * 3.5);
+      } else if (this.isPreparingJump) {
         this.prepareJumpTimer -= dt;
         this.velocity.x *= Math.exp(-6.0 * dt);
         this.velocity.z *= Math.exp(-6.0 * dt);
@@ -1236,6 +1258,7 @@ class GiantIsland {
     let hitGround = false;
     let hardLandingVn = 0;
     let rodeMaimai = null;
+    let touchedMaimai = null;
 
     // 1. 島の起伏地形（半径 60m 以内）
     const rCenter = Math.hypot(pos.x, pos.z);
@@ -1351,6 +1374,8 @@ class GiantIsland {
       const minDist = radius + gm.radius;
       if (distSq >= minDist * minDist || distSq < 0.00001) continue;
 
+      touchedMaimai = gm;
+
       const dist = Math.sqrt(distSq);
       const nx = dx / dist;
       const ny = dy / dist;
@@ -1381,7 +1406,7 @@ class GiantIsland {
       }
     }
 
-    return { hitGround, hardLandingVn, rodeMaimai };
+    return { hitGround, hardLandingVn, rodeMaimai, touchedMaimai };
   }
 
   update(dt, playerPos, isGuest = false, remoteGiantState = null, sound = null, canCollect = true) {

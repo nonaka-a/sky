@@ -17,7 +17,9 @@ class UIManager {
     this.dialogueAvatarPurple = document.getElementById('dialogue-avatar-purple');
     this.dialogueAvatarPink = document.getElementById('dialogue-avatar-pink');
     this.dialogueAvatarAngel = document.getElementById('dialogue-avatar-angel');
+    this.dialogueAvatarGiantRed = document.getElementById('dialogue-avatar-giant-red');
     this.dialogueChoices = document.getElementById('dialogue-choices');
+    this.dialogueTapHint = document.getElementById('dialogue-tap-hint');
     this.btnDialogueYes = document.getElementById('btn-dialogue-yes');
     this.btnDialogueNo = document.getElementById('btn-dialogue-no');
 
@@ -49,6 +51,13 @@ class UIManager {
     this.pinballResultChoicesEl = document.getElementById('pinball-result-choices');
     this.btnPinballBack = document.getElementById('btn-pinball-back');
     this.btnPinballRetry = document.getElementById('btn-pinball-retry');
+
+    this.raceHudEl = document.getElementById('race-hud');
+    this.raceRankValueEl = document.getElementById('race-rank-value');
+    this.raceCenterBannerEl = document.getElementById('race-center-banner');
+    this.raceCenterMainEl = document.getElementById('race-center-main');
+    this.raceCenterSubEl = document.getElementById('race-center-sub');
+
     this.leftTouchZoneEl = document.getElementById('left-touch-zone');
     this.rightTouchZoneEl = document.getElementById('right-touch-zone');
     this.btnJumpEl = document.getElementById('btn-jump');
@@ -90,6 +99,8 @@ class UIManager {
     this.toastTimer = 0;
     this.dialogueTimer = 0;
     this.pinballEventPopTimer = 0;
+    this._isDialogueClickable = false;
+    this._lastRaceCenterKey = '';
     this._tmpBubblePos = new THREE.Vector3();
 
     this._bindEvents();
@@ -112,6 +123,20 @@ class UIManager {
     if (this.btnFlipperRight) stopProp(this.btnFlipperRight);
     if (this.btnPinballBack) stopProp(this.btnPinballBack);
     if (this.btnPinballRetry) stopProp(this.btnPinballRetry);
+
+    this.hud.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!this._isDialogueClickable) return;
+        if (e.target && e.target.closest && e.target.closest('button')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (game.onDialogueTap) {
+          game.onDialogueTap();
+        }
+      },
+      { capture: true }
+    );
 
     this._flipperResetters = [];
     const bindFlipperBtn = (btn, side) => {
@@ -188,6 +213,11 @@ class UIManager {
         game.startBeanstalkCutscene();
         return;
       }
+      if (game.isGiantRedAsking && game.giantRedTalkPhase === 2) {
+        game.sound.playClick();
+        game.acceptGiantRace();
+        return;
+      }
       if (!game.isStarAsking) return;
       game.sound.playStarGreet();
       game.acceptStarTag();
@@ -206,6 +236,11 @@ class UIManager {
         game.sound.playClick();
         game.isPinkAsking = false;
         this.hideDialogue();
+        return;
+      }
+      if (game.isGiantRedAsking && game.giantRedTalkPhase === 2) {
+        game.sound.playClick();
+        game.declineGiantRace();
         return;
       }
       if (!game.isStarAsking) return;
@@ -383,7 +418,6 @@ class UIManager {
     let minigameClearArmedId = null;
     let minigameClearTimer = null;
 
-    // 今後のミニゲーム追加時はここへ登録するだけで個別リセット対象に追加される
     const minigameRecordDefs = [
       {
         id: 'skySlider',
@@ -719,34 +753,56 @@ class UIManager {
     this.toastTimer = duration;
   }
 
-  showDialogue(message, duration = 4.5, speaker = 'heart', showChoices = false, yesText = 'うん', noText = 'またこんど') {
+  showDialogue(message, duration = 4.5, speaker = 'heart', showChoices = false, yesText = 'うん', noText = 'またこんど', clickable = false) {
     const isStar = speaker === 'star';
     const isPurple = speaker === 'purple';
     const isPink = speaker === 'pink';
     const isAngel = speaker === 'angel';
+    const isGiantRed = speaker === 'giant_red';
     this.dialogueBox.classList.toggle('star', isStar);
     this.dialogueBox.classList.toggle('purple', isPurple);
     this.dialogueBox.classList.toggle('pink', isPink);
     this.dialogueBox.classList.toggle('angel', isAngel);
+    this.dialogueBox.classList.toggle('giantRed', isGiantRed);
+    this.dialogueBox.classList.toggle('clickable', !!clickable);
+    this._isDialogueClickable = !!clickable;
+
     this.dialogueSpeaker.textContent = isStar
       ? 'スターくん'
       : (isPurple
           ? 'むらさきまいまい'
-          : (isPink ? 'ピンクまいまい' : (isAngel ? 'おみせの天使' : 'ハートちゃん')));
-    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel);
+          : (isPink
+              ? 'ピンクまいまい'
+              : (isAngel
+                  ? 'おみせの天使'
+                  : (isGiantRed ? 'デカあかまいまい' : 'ハートちゃん'))));
+
+    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel || isGiantRed);
     this.dialogueAvatarStar.classList.toggle('hidden', !isStar);
     this.dialogueAvatarPurple.classList.toggle('hidden', !isPurple);
     this.dialogueAvatarPink.classList.toggle('hidden', !isPink);
     this.dialogueAvatarAngel.classList.toggle('hidden', !isAngel);
+    if (this.dialogueAvatarGiantRed) {
+      this.dialogueAvatarGiantRed.classList.toggle('hidden', !isGiantRed);
+    }
+
     this.dialogueText.textContent = message;
     this.btnDialogueYes.textContent = yesText;
     this.btnDialogueNo.textContent = noText;
     this.dialogueChoices.classList.toggle('hidden', !showChoices);
+    if (this.dialogueTapHint) {
+      this.dialogueTapHint.classList.toggle('hidden', !clickable);
+    }
     this.dialogueBox.classList.remove('hidden');
     this.dialogueTimer = duration;
   }
 
   hideDialogue() {
+    this._isDialogueClickable = false;
+    this.dialogueBox.classList.remove('clickable');
+    if (this.dialogueTapHint) {
+      this.dialogueTapHint.classList.add('hidden');
+    }
     this.dialogueChoices.classList.add('hidden');
     this.dialogueBox.classList.add('hidden');
     this.dialogueTimer = 0;
@@ -818,6 +874,78 @@ class UIManager {
     this.flyResultBadgeEl.classList.add('hidden');
   }
 
+  updateRaceHud(rank) {
+    if (!this.raceHudEl || !this.raceRankValueEl) return;
+    this.raceHudEl.classList.remove('hidden');
+    this.raceRankValueEl.textContent = `${rank}い`;
+    this.raceRankValueEl.classList.remove('rank-1', 'rank-2', 'rank-3');
+    if (rank === 1) this.raceRankValueEl.classList.add('rank-1');
+    else if (rank === 2) this.raceRankValueEl.classList.add('rank-2');
+    else if (rank === 3) this.raceRankValueEl.classList.add('rank-3');
+  }
+
+  hideRaceHud() {
+    if (this.raceHudEl) this.raceHudEl.classList.add('hidden');
+  }
+
+  showRaceCenterBanner(mainText, mode = 'count', subText = '') {
+    if (!this.raceCenterBannerEl || !this.raceCenterMainEl) return;
+    const key = `${mode}|${mainText}|${subText}`;
+    this.raceCenterBannerEl.classList.remove('hidden');
+    if (this._lastRaceCenterKey !== key) {
+      this._lastRaceCenterKey = key;
+      this.raceCenterMainEl.textContent = mainText;
+      this.raceCenterMainEl.classList.remove('start', 'goal');
+      if (mode === 'start') this.raceCenterMainEl.classList.add('start');
+      else if (mode === 'goal') this.raceCenterMainEl.classList.add('goal');
+
+      // CSSアニメーションを再発火させる
+      this.raceCenterMainEl.style.animation = 'none';
+      void this.raceCenterMainEl.offsetWidth;
+      this.raceCenterMainEl.style.animation = '';
+
+      if (this.raceCenterSubEl) {
+        if (subText) {
+          this.raceCenterSubEl.textContent = subText;
+          this.raceCenterSubEl.classList.remove('hidden');
+        } else {
+          this.raceCenterSubEl.classList.add('hidden');
+        }
+      }
+    }
+  }
+
+  hideRaceCenterBanner() {
+    this._lastRaceCenterKey = '';
+    if (this.raceCenterBannerEl) this.raceCenterBannerEl.classList.add('hidden');
+    if (this.raceCenterSubEl) this.raceCenterSubEl.classList.add('hidden');
+  }
+
+  setRaceControlsMode(active, allowInput = true) {
+    if (active) {
+      if (this.rightTouchZoneEl) this.rightTouchZoneEl.classList.add('hidden');
+      if (this.leftTouchZoneEl) this.leftTouchZoneEl.classList.toggle('hidden', !allowInput);
+      if (this.btnJumpEl) this.btnJumpEl.classList.toggle('hidden', !allowInput);
+      if (this.btnChat) this.btnChat.classList.add('hidden');
+      if (this.btnChatClear) this.btnChatClear.classList.add('hidden');
+    } else {
+      if (this.rightTouchZoneEl) this.rightTouchZoneEl.classList.remove('hidden');
+      if (this.leftTouchZoneEl) this.leftTouchZoneEl.classList.remove('hidden');
+      if (this.btnJumpEl) this.btnJumpEl.classList.remove('hidden');
+      if (this.btnChat) this.btnChat.classList.remove('hidden');
+      if (this.btnChatClear) {
+        const hasChat = !!(this.game.player && this.game.player.chatText);
+        this.btnChatClear.classList.toggle('hidden', !hasChat);
+      }
+    }
+  }
+
+  hideRaceUI() {
+    this.hideRaceHud();
+    this.hideRaceCenterBanner();
+    this.setRaceControlsMode(false, true);
+  }
+
   updatePinballUI(scoreText, combo, mult, isNight, runState, chargeRatio, weather = null, weatherTimeLeft = 0) {
     if (this.pinballHudEl) {
       this.pinballHudEl.classList.remove('hidden');
@@ -875,7 +1003,6 @@ class UIManager {
       for (const fn of this._flipperResetters) fn();
     }
 
-    // ピンボール中の標準操作コントロール制御（カメラ操作不可・発射時のみジャンプボタン）
     if (this.leftTouchZoneEl) this.leftTouchZoneEl.classList.add('hidden');
     if (this.rightTouchZoneEl) this.rightTouchZoneEl.classList.add('hidden');
     if (this.btnJumpEl) this.btnJumpEl.classList.toggle('hidden', !isLaunch);
@@ -954,6 +1081,7 @@ class UIManager {
     this.hideFlyHud();
     this.hideFlyResult();
     this.hidePinballUI();
+    this.hideRaceUI();
     this.hud.classList.remove('hidden');
     this.hideDialogue();
 
@@ -987,6 +1115,7 @@ class UIManager {
     this.hideFlyHud();
     this.hideFlyResult();
     this.hidePinballUI();
+    this.hideRaceUI();
     this.hud.classList.add('hidden');
     this.roomBadge.classList.add('hidden');
     this.btnWarpPartner.classList.add('hidden');
@@ -1001,8 +1130,8 @@ class UIManager {
     this.joystickKnob.classList.remove('yellow');
   }
 
-  updateTimers(dt, isStarAsking) {
-    if (this.dialogueTimer > 0 && !isStarAsking) {
+  updateTimers(dt, isAsking) {
+    if (this.dialogueTimer > 0 && !isAsking) {
       this.dialogueTimer -= dt;
       if (this.dialogueTimer <= 0) {
         this.hideDialogue();

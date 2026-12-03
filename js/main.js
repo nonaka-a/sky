@@ -13,7 +13,7 @@ class MaimaiGame {
     this.isAtShopCounter = false;
     this.isShopAsking = false;
 
-    // エリア管理（'sky' | 'castle' | 'giant_island' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball'）
+    // エリア管理（'sky' | 'castle' | 'giant_island' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball' | 'mini_giantRace'）
     this.currentArea = 'sky';
     this.remoteArea = 'sky';
     this.isAreaTransitioning = false;
@@ -27,8 +27,12 @@ class MaimaiGame {
     this.remoteGiantState = null;
     this.netSendTimer = 0;
 
-    // 巨大まいまい乗り状態
+    // 巨大まいまい乗り・会話状態
     this._ridingGiantMaimai = null;
+    this.isTouchingGiantRed = false;
+    this.isGiantRedAsking = false;
+    this.giantRedTalkPhase = 0;
+    this.giantRedTalkCooldown = 0;
 
     // 巨人島への飛び込みジャンプ演出状態
     this.giantIntro = {
@@ -106,6 +110,7 @@ class MaimaiGame {
     this.miniSkySlider = new MiniSkySlider();
     this.miniFlyContest = new MiniFlyContest();
     this.miniPinball = new MiniPinball();
+    this.miniGiantRace = new MiniGiantRace();
     this.player = new Player(this.scene, { colorTheme: 'red' });
     this.controls = new ControlsManager();
     this.physics = new PhysicsSystem();
@@ -302,6 +307,45 @@ class MaimaiGame {
     this.ui.showToast('「まほうのタネ」をかったよ！', 3.0);
   }
 
+  onDialogueTap() {
+    if (!this.isPlaying || this.isPaused) return;
+    if (this.isGiantRedAsking && this.giantRedTalkPhase === 1) {
+      this.sound.playClick();
+      this.giantRedTalkPhase = 2;
+      this.ui.showDialogue(
+        'ボクたちデカまいまいと、きょうそうしない？キミが勝ったらいいものあげるよぉ',
+        0,
+        'giant_red',
+        true,
+        'うん',
+        'またこんど',
+        false
+      );
+    }
+  }
+
+  acceptGiantRace() {
+    if (!this.isGiantRedAsking) return;
+    this.isGiantRedAsking = false;
+    this.giantRedTalkPhase = 0;
+    this.isTouchingGiantRed = false;
+    if (this.giantIsland && this.giantIsland.giantMaimais && this.giantIsland.giantMaimais[0]) {
+      this.giantIsland.giantMaimais[0].setTalking(false);
+    }
+    this.ui.hideDialogue();
+    this._enterMiniGiantRace();
+  }
+
+  declineGiantRace() {
+    this.isGiantRedAsking = false;
+    this.giantRedTalkPhase = 0;
+    this.giantRedTalkCooldown = 2.0;
+    if (this.giantIsland && this.giantIsland.giantMaimais && this.giantIsland.giantMaimais[0]) {
+      this.giantIsland.giantMaimais[0].setTalking(false);
+    }
+    this.ui.hideDialogue();
+  }
+
   startBeanstalkCutscene() {
     if (this.beanstalkCutscene.active || this.currentArea !== 'sky') return;
     const garden = this.world.gardenIsland;
@@ -352,7 +396,6 @@ class MaimaiGame {
     garden.hideThrowSeed();
     garden.setBeanstalkGrowthProgress(0);
 
-    // 1カット目開始時の俯瞰横位置カメラを即座に反映
     this.camera.position.set(soil.x, groundY + 4.9, soil.z + 11.2);
     this.camLookTarget.set(soil.x, groundY + 0.65, soil.z);
     this.camera.lookAt(this.camLookTarget);
@@ -415,7 +458,6 @@ class MaimaiGame {
     const groundY = garden.groundWorldY;
     const partnerHere = !!(this.remotePlayer && this.remoteArea === this.currentArea);
 
-    // 世界（空・雲・ピンクまいまい含む）は動かし続ける
     this.world.updateChunks(
       this.player.position,
       dt,
@@ -439,7 +481,6 @@ class MaimaiGame {
       }
     }
 
-    // 「うん」選択後の1秒停止 → 白飛び遷移
     if (cs.phase === 'wait' || cs.phase === 'fade') {
       cs.phaseTimer += dt;
 
@@ -469,7 +510,6 @@ class MaimaiGame {
     cs.timer += dt;
     const t = cs.timer;
 
-    // 0.8s: プレイヤーがタネを投げ入れる
     if (!cs.seedThrown && t >= 0.8) {
       cs.seedThrown = true;
       this.player.triggerSquash(1.32);
@@ -491,7 +531,6 @@ class MaimaiGame {
       this.sound.playLand(0.95);
     }
 
-    // 4.65s: 地響き開始＆あわてふためき開始（タネ着地から3秒の間）
     if (!cs.rumbleStarted && t >= 4.65) {
       cs.rumbleStarted = true;
       this.sound.playBeanstalkRumble();
@@ -500,7 +539,6 @@ class MaimaiGame {
       this.world.pinkBuddy.setExpression('surprised', 9.8);
     }
 
-    // 5.1s 〜 9.4s: 巨大な豆の木が伸びる
     let growT = 0;
     if (t >= 5.1) {
       growT = THREE.MathUtils.clamp((t - 5.1) / 4.3, 0, 1);
@@ -512,7 +550,6 @@ class MaimaiGame {
       this.sound.playSurprise();
     }
 
-    // 揺れ始め(4.65s)以降のあわてふためく動きと配置
     const isTopViewCut = t >= 9.5;
     let playerX = soil.x - 2.9;
     let playerZ = soil.z;
@@ -528,7 +565,6 @@ class MaimaiGame {
     let pinkSquash = 1.0;
 
     if (t >= 4.65 && t < 9.5) {
-      // カット1〜2：激しくあわてふためく（バタバタ小ジャンプ＋左右キョロキョロ＋横揺れ）
       const pt = t - 4.65;
       playerHopY = Math.abs(Math.sin(pt * 17.5)) * 0.56;
       pinkHopY = Math.abs(Math.cos(pt * 16.5)) * 0.56;
@@ -546,7 +582,6 @@ class MaimaiGame {
         pinkPitch = 0.65;
       }
     } else if (isTopViewCut) {
-      // カット3（真俯瞰）：左上に赤、右上にピンク、中央下部に豆の木。驚いて見上げる
       const pt = t - 9.5;
       const shakeDecay = THREE.MathUtils.clamp(1.0 - pt / 2.2, 0.15, 1.0);
       playerX = soil.x - 2.8 + Math.sin(pt * 28.0) * 0.06 * shakeDecay;
@@ -564,7 +599,6 @@ class MaimaiGame {
       pinkPitch = 1.15;
     }
 
-    // プレイヤー・ピンクまいまいの姿勢反映
     this.player.position.set(playerX, groundY + this.player.radius + playerHopY, playerZ);
     this.player.facingYaw = playerYaw;
 
@@ -583,14 +617,12 @@ class MaimaiGame {
     );
     this.player.updateVisuals(dt, shadowInfo);
 
-    // カットシーン中の向き・見上げ角度を反映
     this._tmpCutsceneQuat1.setFromAxisAngle(this._tmpAxisY, playerYaw);
     this._tmpCutsceneQuat2.setFromAxisAngle(this._tmpAxisX, -playerPitch);
     this._tmpCutsceneQuat1.multiply(this._tmpCutsceneQuat2);
     this.player.rollQuat.copy(this._tmpCutsceneQuat1);
     this.player.rollHolder.quaternion.copy(this._tmpCutsceneQuat1);
 
-    // 世界の揺れ
     let shakeAmp = 0;
     if (t >= 4.65 && t < 10.6) {
       const rampIn = THREE.MathUtils.clamp((t - 4.65) / 0.45, 0, 1);
@@ -600,9 +632,7 @@ class MaimaiGame {
     const shakeX = shakeAmp > 0 ? Math.sin(t * 45.0) * shakeAmp : 0;
     const shakeY = shakeAmp > 0 ? Math.cos(t * 59.0) * shakeAmp * 0.8 : 0;
 
-    // 3段階のカメラワーク
     if (t < 5.3) {
-      // 1カット目：俯瞰横位置からじんわりズームイン
       const zoomP = THREE.MathUtils.smoothstep(THREE.MathUtils.clamp(t / 5.3, 0, 1), 0, 1);
       this.camera.position.set(
         soil.x + shakeX,
@@ -615,7 +645,6 @@ class MaimaiGame {
         soil.z
       );
     } else if (t < 9.5) {
-      // 2カット目：あおりカメラへカット切り替え（後半2秒でさらに豆の木の上の方を映す）
       const upP = THREE.MathUtils.clamp((t - 5.3) / 4.2, 0, 1);
       this.camera.position.set(
         soil.x + shakeX,
@@ -628,7 +657,6 @@ class MaimaiGame {
         soil.z
       );
     } else {
-      // 3カット目：真俯瞰へカット切り替え（中央下部に豆の木、左上に赤、右上にピンク）＋じんわり引く
       const pullP = THREE.MathUtils.smoothstep(THREE.MathUtils.clamp((t - 9.5) / 4.2, 0, 1), 0, 1);
       this.camera.position.set(
         soil.x + shakeX * 0.6,
@@ -660,7 +688,9 @@ class MaimaiGame {
       this.currentArea !== 'mini_flyContest' &&
       this.remoteArea !== 'mini_flyContest' &&
       this.currentArea !== 'mini_pinball' &&
-      this.remoteArea !== 'mini_pinball';
+      this.remoteArea !== 'mini_pinball' &&
+      this.currentArea !== 'mini_giantRace' &&
+      this.remoteArea !== 'mini_giantRace';
     this.ui.updateWarpPartnerVisibility(canWarp);
   }
 
@@ -670,6 +700,7 @@ class MaimaiGame {
     if (this.currentArea === 'mini_skySlider') return this.miniSkySlider.scene;
     if (this.currentArea === 'mini_flyContest') return this.miniFlyContest.scene;
     if (this.currentArea === 'mini_pinball') return this.miniPinball.scene;
+    if (this.currentArea === 'mini_giantRace') return this.miniGiantRace.scene;
     return this.scene;
   }
 
@@ -840,7 +871,9 @@ class MaimaiGame {
                     ? 'mini_flyContest'
                     : data.ar === 'mini_pinball'
                       ? 'mini_pinball'
-                      : 'sky';
+                      : data.ar === 'mini_giantRace'
+                        ? 'mini_giantRace'
+                        : 'sky';
         }
         if (this.remotePlayer) {
           this.remotePlayer.applyRemoteState(data);
@@ -1056,6 +1089,10 @@ class MaimaiGame {
     this.areaPortalCooldown = 1.2;
     this.player.isRidingPartner = false;
     this._ridingGiantMaimai = null;
+    this.isTouchingGiantRed = false;
+    this.isGiantRedAsking = false;
+    this.giantRedTalkPhase = 0;
+    this.giantRedTalkCooldown = 0;
     this.giantIntro.active = false;
     this.isPinkAsking = false;
     this.isStarAsking = false;
@@ -1120,6 +1157,13 @@ class MaimaiGame {
     this.areaPortalCooldown = 1.4;
     this.player.isRidingPartner = false;
     this._ridingGiantMaimai = null;
+    this.isTouchingGiantRed = false;
+    this.isGiantRedAsking = false;
+    this.giantRedTalkPhase = 0;
+    if (this.giantIsland && this.giantIsland.giantMaimais && this.giantIsland.giantMaimais[0]) {
+      this.giantIsland.giantMaimais[0].setTalking(false);
+    }
+    this.ui.hideDialogue();
     this.giantIntro.active = false;
     this.ui.setRespawnFlash(true);
     this.sound.playRespawn();
@@ -1160,6 +1204,98 @@ class MaimaiGame {
       this.camYaw = 0;
       this.camPitch = 0.36;
       this.camLookTarget.set(dropPos.x, dropPos.y + 0.9, dropPos.z);
+      this._updateCamera(1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 240);
+  }
+
+  _enterMiniGiantRace() {
+    if (this.isAreaTransitioning || this.currentArea === 'mini_giantRace') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.isTouchingGiantRed = false;
+    this.isGiantRedAsking = false;
+    this.giantRedTalkPhase = 0;
+    this.ui.hideDialogue();
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this.currentArea = 'mini_giantRace';
+      this.sound.setBgmMode('mini_giantRace');
+      this.controls.reset();
+      this.player.setScene(this.miniGiantRace.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.miniGiantRace.scene);
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      this._syncWingsButtonAndEquip();
+      this.miniGiantRace.startNewRun(this.player);
+      this.ui.setRaceControlsMode(true, false);
+      this.ui.updateRaceHud(6);
+      this.ui.showDialogue(
+        '虹をわたって一周して、またこの島に戻ってくるんだよぉ',
+        0,
+        'giant_red',
+        false,
+        'うん',
+        'またこんど',
+        false
+      );
+
+      this.miniGiantRace.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 240);
+  }
+
+  _returnToGiantIslandFromRace() {
+    if (this.isAreaTransitioning || this.currentArea !== 'mini_giantRace') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.4;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+
+    setTimeout(() => {
+      this.currentArea = 'giant_island';
+      this.sound.setBgmMode('giant_island');
+      this.controls.reset();
+      this.ui.hideRaceUI();
+      this.ui.hideDialogue();
+
+      this.player.setScene(this.giantIsland.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.giantIsland.scene);
+      }
+
+      this.giantIsland.resetMaimais();
+      const retPos = this.giantIsland.getStartPosition(this.player.radius);
+      this.player.facingYaw = 0;
+      this.player.resetTo(retPos);
+
+      this.isTouchingGiantRed = false;
+      this.isGiantRedAsking = false;
+      this.giantRedTalkPhase = 0;
+      this.giantRedTalkCooldown = 2.0;
+
+      this._syncWingsButtonAndEquip();
+      this.camYaw = 0;
+      this.camPitch = 0.36;
+      this.camLookTarget.set(retPos.x, retPos.y + 0.9, retPos.z);
       this._updateCamera(1.0);
       this.sendStatePacket();
 
@@ -1434,10 +1570,15 @@ class MaimaiGame {
       this.currentArea === 'mini_flyContest' ||
       this.remoteArea === 'mini_flyContest' ||
       this.currentArea === 'mini_pinball' ||
-      this.remoteArea === 'mini_pinball'
+      this.remoteArea === 'mini_pinball' ||
+      this.currentArea === 'mini_giantRace' ||
+      this.remoteArea === 'mini_giantRace'
     ) return;
     this.ui.setRespawnFlash(true);
     this._ridingGiantMaimai = null;
+    this.isTouchingGiantRed = false;
+    this.isGiantRedAsking = false;
+    this.giantRedTalkPhase = 0;
     this.giantIntro.active = false;
 
     if (this.remoteArea === 'castle') {
@@ -1526,6 +1667,10 @@ class MaimaiGame {
     this.isAreaTransitioning = false;
     this.areaPortalCooldown = 0;
     this._ridingGiantMaimai = null;
+    this.isTouchingGiantRed = false;
+    this.isGiantRedAsking = false;
+    this.giantRedTalkPhase = 0;
+    this.giantRedTalkCooldown = 0;
     this.giantIntro.active = false;
     this.remoteGiantState = null;
 
@@ -1580,6 +1725,10 @@ class MaimaiGame {
     this.isAreaTransitioning = false;
     this.areaPortalCooldown = 0;
     this._ridingGiantMaimai = null;
+    this.isTouchingGiantRed = false;
+    this.isGiantRedAsking = false;
+    this.giantRedTalkPhase = 0;
+    this.giantRedTalkCooldown = 0;
     this.giantIntro.active = false;
     this.remoteGiantState = null;
 
@@ -1637,6 +1786,9 @@ class MaimaiGame {
     }
     if (this.currentArea === 'mini_pinball') {
       return null;
+    }
+    if (this.currentArea === 'mini_giantRace') {
+      return this.miniGiantRace.getShadowGroundInfo(px, py, pz);
     }
     return this.world.getShadowGroundInfo(px, py, pz);
   }
@@ -1722,14 +1874,17 @@ class MaimaiGame {
       return;
     }
 
-    this.ui.updateTimers(dt, this.isStarAsking || this.isShopAsking || this.isPinkAsking);
+    this.ui.updateTimers(
+      dt,
+      this.isStarAsking || this.isShopAsking || this.isPinkAsking || this.isGiantRedAsking
+    );
     this.physics.updateCooldowns(dt);
     if (this.areaPortalCooldown > 0) this.areaPortalCooldown -= dt;
+    if (this.giantRedTalkCooldown > 0) this.giantRedTalkCooldown -= dt;
 
     const partnerHere = !!(this.remotePlayer && this.remoteArea === this.currentArea);
     this._updateWarpPartnerVisibility();
 
-    // ホスト時は他エリアにいてもワールド側の時間とNPC同期を保つ
     if (this.currentArea !== 'sky' && this.gameMode === 'host' && this.network.isConnected) {
       const refPos = this.remotePlayer && this.remoteArea === 'sky'
         ? this.remotePlayer.position
@@ -1737,7 +1892,6 @@ class MaimaiGame {
       this.world.updateChunks(refPos, dt, false, null, null, null);
     }
 
-    // ホスト時はゲストだけがジャイアントアイランドにいる場合も巨大まいまいを更新して同期を送る
     if (
       this.currentArea !== 'giant_island' &&
       this.gameMode === 'host' &&
@@ -1923,6 +2077,79 @@ class MaimaiGame {
       return;
     }
 
+    // ミニゲーム「デカまいまいレース」専用更新ループ
+    if (this.currentArea === 'mini_giantRace') {
+      this.controls.consumeCameraDelta();
+
+      if (this.remotePlayer) {
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      const res = this.miniGiantRace.update(
+        dt,
+        this.player,
+        this.controls,
+        this.physics,
+        this.sound
+      );
+
+      if (res.runState === 'intro_dialogue') {
+        this.ui.setRaceControlsMode(true, false);
+        this.ui.updateRaceHud(6);
+        this.ui.showDialogue(
+          '虹をわたって一周して、またこの島に戻ってくるんだよぉ',
+          0,
+          'giant_red',
+          false,
+          'うん',
+          'またこんど',
+          false
+        );
+        this.ui.hideRaceCenterBanner();
+      } else if (res.runState === 'countdown') {
+        this.ui.hideDialogue();
+        this.ui.setRaceControlsMode(true, false);
+        this.ui.updateRaceHud(6);
+        this.ui.showRaceCenterBanner(res.countdownText, 'count', '');
+      } else if (res.runState === 'racing') {
+        this.ui.hideDialogue();
+        this.ui.setRaceControlsMode(true, true);
+        this.ui.updateRaceHud(res.rank);
+        if (res.countdownText) {
+          this.ui.showRaceCenterBanner(res.countdownText, 'start', '');
+        } else {
+          this.ui.hideRaceCenterBanner();
+        }
+      } else if (res.runState === 'goal_result') {
+        this.ui.hideDialogue();
+        this.ui.setRaceControlsMode(true, false);
+        this.ui.updateRaceHud(res.finalRank);
+        this.ui.showRaceCenterBanner(
+          `${res.finalRank}い！`,
+          'goal',
+          res.finalRank === 1 ? '1い ゆうしょう！' : 'ゴール！'
+        );
+      }
+
+      if (res.fellCheckPoint) {
+        this.ui.setRespawnFlash(true);
+        setTimeout(() => {
+          this.ui.setRespawnFlash(false);
+        }, 180);
+      }
+
+      this.miniGiantRace.updateCamera(this.camera, this.camLookTarget, this.player, dt);
+
+      if (res.shouldReturnGiantIsland && !this.isAreaTransitioning && this.areaPortalCooldown <= 0) {
+        this._returnToGiantIslandFromRace();
+      }
+
+      this._syncNetwork(dt);
+      this.ui.updateChatBubbles();
+      return;
+    }
+
     const minPitch = -0.78;
     const camD = this.controls.consumeCameraDelta();
     this.camYaw -= camD.x * 0.0055;
@@ -1951,7 +2178,6 @@ class MaimaiGame {
 
     const prevRiding = this.player.isRidingPartner;
 
-    // 相手プレイヤーの可視性・位置・ビジュアルを同期
     if (this.remotePlayer) {
       this.remotePlayer.group.visible = partnerHere;
       if (partnerHere) {
@@ -1979,8 +2205,9 @@ class MaimaiGame {
     const jumpReleased = this.controls.consumeJumpRelease();
     const isJumpHolding = this.controls.isJumpHolding();
 
+    let giantCollisionRes = null;
+
     if (this.currentArea === 'giant_island' && this.giantIntro.active) {
-      // 島の外から放物線を描いて着地するイントロジャンプ演出
       this.player.jumpBufferTimer = 0;
       this.player.clearJumpCharge();
 
@@ -2023,7 +2250,6 @@ class MaimaiGame {
         this.player.jumpBufferTimer -= dt;
       }
 
-      // 仲間の頭に乗っている間の固定処理
       if (this.player.isRidingPartner && partnerHere) {
         this.player.clearJumpCharge();
         if (this.player.jumpBufferTimer > 0) {
@@ -2058,12 +2284,10 @@ class MaimaiGame {
         }
       }
 
-      // 巨大まいまいの頭に乗っている間の移動追従
       if (this.currentArea === 'giant_island' && this.player.isGrounded && this._ridingGiantMaimai) {
         this.player.position.add(this._ridingGiantMaimai.deltaPos);
       }
 
-      // 通常移動・物理処理
       if (!this.player.isRidingPartner) {
         const isGummyActive =
           !!this.ownedItems.superball_gummy &&
@@ -2113,7 +2337,7 @@ class MaimaiGame {
             }
           }
         } else if (this.currentArea === 'giant_island') {
-          const hit = this.giantIsland.resolveCollisions(
+          giantCollisionRes = this.giantIsland.resolveCollisions(
             this.player.position,
             this.player.velocity,
             this.player.radius,
@@ -2121,11 +2345,11 @@ class MaimaiGame {
             this.sound,
             (name) => this.sendSe(name)
           );
-          if (hit.hitGround) {
+          if (giantCollisionRes.hitGround) {
             this.player.isGrounded = true;
             this.player.airJumpsLeft = this.player.getMaxAirJumps();
-            this._ridingGiantMaimai = hit.rodeMaimai || null;
-            if (!wasGrounded && hit.hardLandingVn < -4.5) {
+            this._ridingGiantMaimai = giantCollisionRes.rodeMaimai || null;
+            if (!wasGrounded && giantCollisionRes.hardLandingVn < -4.5) {
               this.player.triggerSquash(0.66);
               this.player.setExpression('land', 0.25);
               this.sound.playLand();
@@ -2163,19 +2387,63 @@ class MaimaiGame {
       this.remotePlayer.updateRemoteVisuals(0, rShadow, this.player.position);
     }
 
-    if (this.currentArea === 'giant_island' && giantRes) {
-      if (giantRes.gotSky > 0) {
-        this.addSky(giantRes.gotSky);
-        this.sound.playCoin();
-        this.player.setExpression('happy', 0.45);
+    if (this.currentArea === 'giant_island') {
+      const redGiant = this.giantIsland.giantMaimais[0];
+      if (redGiant) {
+        const distRed = this.player.position.distanceTo(redGiant.position);
+        const touchRange = redGiant.radius + this.player.radius + 0.22;
+        const touchedRed =
+          (giantCollisionRes && giantCollisionRes.touchedMaimai === redGiant) ||
+          distRed <= touchRange;
+
+        if (
+          touchedRed &&
+          !this.isTouchingGiantRed &&
+          !this.giantIntro.active &&
+          !this.isRespawning &&
+          !this.isAreaTransitioning &&
+          this.giantRedTalkCooldown <= 0
+        ) {
+          this.isTouchingGiantRed = true;
+          this.isGiantRedAsking = true;
+          this.giantRedTalkPhase = 1;
+          redGiant.setTalking(true, this.player.position);
+          redGiant.setExpression('happy', 6.0);
+          this.player.setExpression('happy', 1.5);
+          this.sound.playHeartGreet();
+          this.ui.showDialogue(
+            'おやぁ、こんな小さなまいまい。\nめずらしいなぁ',
+            0,
+            'giant_red',
+            false,
+            'うん',
+            'またこんど',
+            true
+          );
+        } else if (this.isTouchingGiantRed && distRed > redGiant.radius + this.player.radius + 3.6) {
+          this.isTouchingGiantRed = false;
+          if (this.isGiantRedAsking) {
+            this.isGiantRedAsking = false;
+            this.giantRedTalkPhase = 0;
+            redGiant.setTalking(false);
+            this.ui.hideDialogue();
+          }
+        }
       }
-      if (!this.giantIntro.active && giantRes.fellOut && !this.isAreaTransitioning && this.areaPortalCooldown <= 0) {
-        this._exitGiantIslandToWorld();
+
+      if (giantRes) {
+        if (giantRes.gotSky > 0) {
+          this.addSky(giantRes.gotSky);
+          this.sound.playCoin();
+          this.player.setExpression('happy', 0.45);
+        }
+        if (!this.giantIntro.active && giantRes.fellOut && !this.isAreaTransitioning && this.areaPortalCooldown <= 0) {
+          this._exitGiantIslandToWorld();
+        }
       }
     }
 
     if (this.currentArea === 'sky') {
-      // 硬貨（スカイ）のアニメーション更新と取得判定
       const gotSky = this.world.updateAndCollectCoins(
         this.player.position,
         this.player.radius,
@@ -2188,7 +2456,6 @@ class MaimaiGame {
         this.player.setExpression('happy', 0.45);
       }
 
-      // お店のカウンター前判定（「かいものする」「またこんど」の選択肢を表示）
       const atCounter = this.world.shopIsland && this.world.shopIsland.isPlayerAtCounter(this.player.position);
       if (atCounter) {
         if (!this.isAtShopCounter && !this.isRespawning && !this.isAreaTransitioning) {
@@ -2252,6 +2519,7 @@ class MaimaiGame {
         if (!this.isTouchingPink) {
           this.isTouchingPink = true;
           this.isStarAsking = false;
+          this.isPinkAsking = false;
           this.world.starBuddy.cancelAsking();
           this.world.pinkBuddy.setExpression('happy', 4.5);
           this.player.setExpression('happy', 1.4);
@@ -2341,7 +2609,6 @@ class MaimaiGame {
       }
     }
 
-    // カメラを先に確定させ、城内の床が手前に来て非表示になるか判定する
     this._updateCamera(dt);
     let floorHidden = false;
     if (this.currentArea === 'castle') {
@@ -2358,7 +2625,6 @@ class MaimaiGame {
       this.remotePlayer.dropShadow.visible = false;
     }
 
-    // 城内空間の扉・ポータル・反射更新とエリア行き来判定
     if (this.currentArea === 'castle') {
       this.castleInterior.update(
         dt,

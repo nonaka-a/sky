@@ -295,6 +295,7 @@ body.pseudo-fullscreen #game-container {
   font-weight: 700;
   line-height: 1.45;
   color: var(--color-text);
+  white-space: pre-line;
 }
 
 .dialogue-box.star {
@@ -1976,5 +1977,191 @@ button {
   }
   .pinball-result-value {
     font-size: 38px;
+  }
+}
+
+/* デカあかまいまい会話・タップ送り・レースHUD */
+.dialogue-box.clickable {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dialogue-box.giantRed {
+  box-shadow:
+    0 14px 34px rgba(105, 134, 168, 0.24),
+    0 4px 14px rgba(242, 59, 59, 0.25);
+}
+
+.dialogue-box.giantRed .dialogue-inner {
+  border-color: rgba(242, 108, 108, 0.56);
+  background: linear-gradient(135deg, rgba(255, 244, 245, 0.92) 0%, rgba(255, 255, 255, 0.84) 100%);
+}
+
+.dialogue-box.giantRed .dialogue-avatar {
+  background: #ffe8ea;
+  box-shadow: 0 3px 8px rgba(242, 59, 59, 0.22);
+}
+
+.dialogue-box.giantRed .dialogue-speaker {
+  background: linear-gradient(90deg, #ff6b6b 0%, #e03131 100%);
+}
+
+.dialogue-tap-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #d94848;
+  text-align: right;
+  animation: tapHintPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes tapHintPulse {
+  0%, 100% { opacity: 0.45; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(2px); }
+}
+
+.race-hud {
+  position: absolute;
+  top: 44%;
+  left: max(18px, env(safe-area-inset-left));
+  transform: translateY(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(255, 252, 254, 0.92);
+  border: 2.5px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    0 10px 26px rgba(82, 118, 150, 0.24),
+    0 2px 10px rgba(242, 82, 118, 0.22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+  z-index: 19;
+}
+
+.race-hud-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #ffffff;
+  background: linear-gradient(90deg, #ff627b 0%, #ffa94d 100%);
+  padding: 2px 10px;
+  border-radius: 999px;
+  align-self: center;
+}
+
+.race-rank-value {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  color: #e0485c;
+}
+
+.race-rank-value.rank-1 {
+  color: #f09c14;
+}
+
+.race-rank-value.rank-2 {
+  color: #5588c9;
+}
+
+.race-rank-value.rank-3 {
+  color: #c96f3b;
+}
+
+.race-rank-total {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--color-text-soft);
+}
+
+.race-center-banner {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 26;
+}
+
+.race-center-main {
+  font-size: 86px;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffffff;
+  -webkit-text-stroke: 4px #ff5a7a;
+  text-shadow:
+    0 8px 0 #d6385b,
+    0 14px 28px rgba(72, 42, 62, 0.35);
+  animation: racePopIn 0.28s cubic-bezier(0.22, 1.4, 0.36, 1) forwards;
+}
+
+.race-center-main.start {
+  font-size: 64px;
+  -webkit-text-stroke: 3.5px #f59b1d;
+  text-shadow:
+    0 7px 0 #cf6d0e,
+    0 14px 28px rgba(72, 42, 62, 0.35);
+}
+
+.race-center-main.goal {
+  font-size: 74px;
+  -webkit-text-stroke: 3.5px #f5a623;
+  text-shadow:
+    0 7px 0 #c96a0e,
+    0 14px 28px rgba(72, 42, 62, 0.38);
+}
+
+.race-center-sub {
+  padding: 6px 22px;
+  border-radius: 999px;
+  background: rgba(255, 252, 254, 0.94);
+  border: 2.5px solid #ffd452;
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--color-text);
+  box-shadow: 0 8px 20px rgba(82, 118, 150, 0.24);
+}
+
+@keyframes racePopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 600px) {
+  .race-hud {
+    top: 44%;
+    left: max(14px, env(safe-area-inset-left));
+    padding: 6px 14px;
+  }
+  .race-rank-value {
+    font-size: 22px;
+  }
+  .race-center-main {
+    font-size: 68px;
+  }
+  .race-center-main.start {
+    font-size: 50px;
+  }
+  .race-center-main.goal {
+    font-size: 58px;
   }
 }

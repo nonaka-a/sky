@@ -5,6 +5,7 @@ class MiniGiantRace {
 
     this.islandRadius = 60.0;
     this.nodes = [];
+    this.effSAtNode = [];
     this.rainbowSegments = [];
     this.cloudPlatforms = [];
     this.gapRanges = [];
@@ -14,6 +15,7 @@ class MiniGiantRace {
 
     this.startS = 0;
     this.goalS = 0;
+    this.preGoalIslandS = 0;
     this.totalCourseLength = 0;
     this.goalLinePos = new THREE.Vector3();
     this.goalForward = new THREE.Vector3(1, 0, 0);
@@ -27,11 +29,12 @@ class MiniGiantRace {
     this.playerBestRank = 6;
     this.finalRank = 6;
     this.finishedMobCount = 0;
-    this.safeCheckpoint = { s: 0, pos: new THREE.Vector3(0, 2, 7) };
+    this.safeCheckpoint = { s: 0, pos: new THREE.Vector3(0, 2, 0.2) };
     this.ridingRacer = null;
     this.camLookTargetInit = false;
     this.raceCamLook = new THREE.Vector3();
     this.raceCamYaw = 0;
+    this.needCloudToastCooldown = 0;
 
     this._tmpVec1 = new THREE.Vector3();
     this._tmpVec2 = new THREE.Vector3();
@@ -43,6 +46,7 @@ class MiniGiantRace {
     this._createSkyAndLights();
     this._buildIslandTerrainAndDecor();
     this._buildCourse();
+    this._buildEffTable();
     this._buildCourseVisuals();
     this._buildStartAndGoalGates();
     this._buildRacers();
@@ -227,7 +231,6 @@ class MiniGiantRace {
     topGeo.computeVertexNormals();
     this.scene.add(new THREE.Mesh(topGeo, grassTopMat));
 
-    // 草縁取りの上端が地面高さ y=0.0 を超えないよう下げて配置（虹接続時の横切り防止）
     const rimMesh = new THREE.Mesh(
       new THREE.TorusGeometry(R - 0.35, 0.65, 10, 64),
       grassEdgeMat
@@ -426,12 +429,20 @@ class MiniGiantRace {
       }
     };
 
-    const addCloudPlatform = (x, topY, z, radius, thickness = 4.6) => {
+    const addCloudPlatform = (x, topY, z, radius, entryPos, exitPos, thickness = 4.6) => {
+      const entryAngle = Math.atan2(entryPos.z - z, entryPos.x - x);
+      const exitAngle = Math.atan2(exitPos.z - z, exitPos.x - x);
       const cp = {
+        index: this.cloudPlatforms.length,
         center: new THREE.Vector3(x, topY, z),
         topY,
         radius,
-        thickness
+        thickness,
+        entryAngle,
+        exitAngle,
+        visited: false,
+        markerGroup: null,
+        rimColliders: []
       };
       this.cloudPlatforms.push(cp);
       return cp;
@@ -447,28 +458,46 @@ class MiniGiantRace {
       1.6
     );
 
-    // 2. 第1の虹の橋（島と雲Aの縁へ +0.07m だけ上で接続してZファイティング防止）
-    const cloudA = addCloudPlatform(82, 3.0, -20.0, 18.0);
+    // 2. 第1の虹の橋（上り坂で雲A y=22.0 へ）
+    const cloudAEntry = new THREE.Vector3(84, 22.0, -36.5);
+    const cloudAExit = new THREE.Vector3(84, 22.0, -7.5);
+    const cloudA = addCloudPlatform(84, 22.0, -22.0, 18.0, cloudAEntry, cloudAExit);
     const r1Pts = [
       new THREE.Vector3(0, 0.07, -58.2),
-      new THREE.Vector3(0, 0.35, -72.0),
-      new THREE.Vector3(20, 2.2, -92.0),
-      new THREE.Vector3(58, 3.4, -84.0),
-      new THREE.Vector3(80, 3.07, -54.0),
-      new THREE.Vector3(82, 3.07, -32.8)
+      new THREE.Vector3(0, 3.0, -74.0),
+      new THREE.Vector3(22, 9.8, -95.0),
+      new THREE.Vector3(56, 16.4, -86.0),
+      new THREE.Vector3(80, 20.9, -56.0),
+      new THREE.Vector3(84, 22.07, -36.5)
     ];
     appendSegmentPoints(r1Pts, 12.0, 'rainbow', 1.6);
 
-    // 雲A 上の通過パス
-    const cloudAEnd = new THREE.Vector3(82, 3.0, -3.5);
-    appendLine(new THREE.Vector3(82, 3.0, -32.8), cloudA.center, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudA });
-    appendLine(cloudA.center, cloudAEnd, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudA });
+    appendLine(cloudAEntry, cloudA.center, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudA });
+    appendLine(cloudA.center, cloudAExit, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudA });
 
-    // 3. 大ジャンプ必須の離れた雲ギャップ①（空き約12m、高さ +6.5m 上り）
-    const cloudB = addCloudPlatform(80, 9.5, 25.0, 18.0);
+    // 3. 第2の虹の橋（下り坂で雲B y=8.0 へ）
+    const cloudBEntry = new THREE.Vector3(72, 8.0, 37.0);
+    const cloudBExit = new THREE.Vector3(53, 8.0, 61.0);
+    const cloudB = addCloudPlatform(64, 8.0, 50.0, 18.0, cloudBEntry, cloudBExit);
+    const r2Pts = [
+      new THREE.Vector3(84, 22.07, -7.5),
+      new THREE.Vector3(85, 17.5, 9.0),
+      new THREE.Vector3(80, 12.2, 24.0),
+      new THREE.Vector3(72, 8.07, 37.0)
+    ];
+    appendSegmentPoints(r2Pts, 12.0, 'rainbow', 1.6);
+
+    appendLine(cloudBEntry, cloudB.center, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudB });
+    appendLine(cloudB.center, cloudBExit, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudB });
+
+    // 4. 大ジャンプ必須の離れた雲ギャップ①（雲B -> 高い雲C y=15.0）
+    const cloudCEntry = new THREE.Vector3(41, 15.0, 71.0);
+    const cloudCExit = new THREE.Vector3(14.0, 15.0, 86.0);
+    const cloudC = addCloudPlatform(28, 15.0, 80.0, 18.0, cloudCEntry, cloudCExit);
+
     const gap1StartS = s;
-    const gap1Start = cloudAEnd.clone();
-    const gap1End = new THREE.Vector3(81, 9.5, 10.5);
+    const gap1Start = cloudBExit.clone();
+    const gap1End = cloudCEntry.clone();
     appendLine(gap1Start, gap1End, 13.0, 'gap', 1.6, { gapIndex: 0 });
     const gap1EndS = s;
     this.gapRanges.push({
@@ -477,58 +506,61 @@ class MiniGiantRace {
       endS: gap1EndS,
       startPos: gap1Start.clone(),
       endPos: gap1End.clone(),
-      peakBoost: 9.5
+      peakBoost: 9.8
     });
 
-    const cloudBEnd = new THREE.Vector3(72, 9.5, 39.5);
-    appendLine(gap1End, cloudB.center, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudB });
-    appendLine(cloudB.center, cloudBEnd, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudB });
+    appendLine(cloudCEntry, cloudC.center, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudC });
+    appendLine(cloudC.center, cloudCExit, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudC });
 
-    // 4. 第2の虹の橋（南東〜南〜南西へ大きく回り、雲C上面へ +0.07m 上で接続）
-    const cloudC = addCloudPlatform(-52, 6.0, 62.0, 18.0);
-    const r2Pts = [
-      new THREE.Vector3(72, 9.57, 39.5),
-      new THREE.Vector3(64, 9.2, 54.0),
-      new THREE.Vector3(38, 6.8, 82.0),
-      new THREE.Vector3(-4, 4.8, 92.0),
-      new THREE.Vector3(-34, 5.8, 82.0),
-      new THREE.Vector3(-44, 6.07, 72.0)
+    // 5. 第3の虹の橋（上り坂で雲D y=23.0 へ）
+    const cloudDEntry = new THREE.Vector3(-19.5, 23.0, 89.0);
+    const cloudDExit = new THREE.Vector3(-48.5, 23.0, 83.0);
+    const cloudD = addCloudPlatform(-34, 23.0, 86.0, 18.0, cloudDEntry, cloudDExit);
+    const r3Pts = [
+      new THREE.Vector3(14.0, 15.07, 86.0),
+      new THREE.Vector3(-2.0, 19.2, 91.5),
+      new THREE.Vector3(-19.5, 23.07, 89.0)
     ];
-    appendSegmentPoints(r2Pts, 12.0, 'rainbow', 1.6);
+    appendSegmentPoints(r3Pts, 12.0, 'rainbow', 1.6);
 
-    const cloudCEnd = new THREE.Vector3(-62, 6.0, 49.0);
-    appendLine(new THREE.Vector3(-44, 6.0, 72.0), cloudC.center, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudC });
-    appendLine(cloudC.center, cloudCEnd, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudC });
+    appendLine(cloudDEntry, cloudD.center, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudD });
+    appendLine(cloudD.center, cloudDExit, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudD });
 
-    // 5. 大ジャンプ必須の離れた雲ギャップ②（空き約12.5m、高さ +7.0m 上り）
-    const cloudD = addCloudPlatform(-84, 13.0, 26.0, 18.0);
+    // 6. 大ジャンプ必須の離れた雲ギャップ②（雲D -> 大回り手前の雲E y=16.0 へダイブジャンプ）
+    const cloudEEntry = new THREE.Vector3(-63.0, 16.0, 79.0);
+    const cloudEExit = new THREE.Vector3(-85.8, 16.0, 59.1);
+    const cloudE = addCloudPlatform(-75, 16.0, 70.0, 18.0, cloudEEntry, cloudEExit);
+
     const gap2StartS = s;
-    const gap2End = new THREE.Vector3(-73, 13.0, 38.0);
-    appendLine(cloudCEnd, gap2End, 13.0, 'gap', 1.6, { gapIndex: 1 });
+    const gap2Start = cloudDExit.clone();
+    const gap2End = cloudEEntry.clone();
+    appendLine(gap2Start, gap2End, 13.0, 'gap', 1.6, { gapIndex: 1 });
     const gap2EndS = s;
     this.gapRanges.push({
       index: 1,
       startS: gap2StartS,
       endS: gap2EndS,
-      startPos: cloudCEnd.clone(),
+      startPos: gap2Start.clone(),
       endPos: gap2End.clone(),
-      peakBoost: 10.0
+      peakBoost: 8.0
     });
 
-    const cloudDEnd = new THREE.Vector3(-82, 13.0, 12.0);
-    appendLine(gap2End, cloudD.center, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudD });
-    appendLine(cloudD.center, cloudDEnd, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudD });
+    appendLine(cloudEEntry, cloudE.center, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudE });
+    appendLine(cloudE.center, cloudEExit, 15.0, 'cloud_pad', 1.6, { cloudRef: cloudE });
 
-    // 6. 第3の虹の橋（雲Dから巨人島西端へ爽快に駆け降りて帰還！）
-    const r3Pts = [
-      new THREE.Vector3(-82, 13.07, 12.0),
-      new THREE.Vector3(-79, 10.5, 3.0),
-      new THREE.Vector3(-70, 3.2, 0.5),
+    // 7. 第4の虹の橋（曲率半径 R=36m の大回り時計回り円弧でなだらかに巨人島西端へ降りる）
+    const r4Pts = [
+      new THREE.Vector3(-85.8, 16.07, 59.1),
+      new THREE.Vector3(-93.1, 12.8, 44.7),
+      new THREE.Vector3(-93.4, 9.6, 28.5),
+      new THREE.Vector3(-86.6, 6.4, 13.8),
+      new THREE.Vector3(-74.0, 3.2, 3.6),
       new THREE.Vector3(-58.2, 0.07, 0.0)
     ];
-    appendSegmentPoints(r3Pts, 12.0, 'rainbow', 1.6);
+    appendSegmentPoints(r4Pts, 12.0, 'rainbow', 1.6);
 
-    // 7. 巨人島西端 → ゴールライン（x = -26, z = 0）
+    // 8. 巨人島西端 → ゴールライン（x = -26, z = 0）
+    this.preGoalIslandS = s;
     appendLine(
       new THREE.Vector3(-58.0, 0, 0),
       new THREE.Vector3(-26, 0, 0),
@@ -551,6 +583,65 @@ class MiniGiantRace {
 
     this.nodes = nodes;
     this.totalCourseLength = s;
+  }
+
+  _buildEffTable() {
+    this.effSAtNode = new Array(this.nodes.length);
+    if (this.nodes.length === 0) return;
+
+    this.effSAtNode[0] = 0;
+    for (let i = 0; i < this.nodes.length - 1; i++) {
+      const a = this.nodes[i];
+      const b = this.nodes[i + 1];
+      const ds = Math.max(0.0001, b.s - a.s);
+      const isGap = a.style === 'gap' || b.style === 'gap';
+      const slope = (b.pos.y - a.pos.y) / ds;
+
+      let speedFactor = 1.0;
+      if (!isGap && slope > 0.05) {
+        // 上り坂では少しゆっくりになる（急な坂ほど減速、下り坂は 1.0 のまま）
+        speedFactor = THREE.MathUtils.clamp(1.0 - (slope - 0.05) * 1.45, 0.52, 1.0);
+      }
+      this.effSAtNode[i + 1] = this.effSAtNode[i] + ds / speedFactor;
+    }
+  }
+
+  _getEffAtS(s) {
+    if (this.nodes.length === 0) return 0;
+    if (s <= this.nodes[0].s) return this.effSAtNode[0];
+    const lastIdx = this.nodes.length - 1;
+    if (s >= this.nodes[lastIdx].s) return this.effSAtNode[lastIdx];
+
+    let lo = 0;
+    let hi = lastIdx;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.nodes[mid].s <= s) lo = mid;
+      else hi = mid;
+    }
+    const a = this.nodes[lo];
+    const b = this.nodes[hi];
+    const t = THREE.MathUtils.clamp((s - a.s) / Math.max(0.0001, b.s - a.s), 0, 1);
+    return THREE.MathUtils.lerp(this.effSAtNode[lo], this.effSAtNode[hi], t);
+  }
+
+  _getSAtEff(eff) {
+    if (this.nodes.length === 0) return 0;
+    if (eff <= this.effSAtNode[0]) return this.nodes[0].s;
+    const lastIdx = this.nodes.length - 1;
+    if (eff >= this.effSAtNode[lastIdx]) return this.nodes[lastIdx].s;
+
+    let lo = 0;
+    let hi = lastIdx;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.effSAtNode[mid] <= eff) lo = mid;
+      else hi = mid;
+    }
+    const eA = this.effSAtNode[lo];
+    const eB = this.effSAtNode[hi];
+    const t = THREE.MathUtils.clamp((eff - eA) / Math.max(0.0001, eB - eA), 0, 1);
+    return THREE.MathUtils.lerp(this.nodes[lo].s, this.nodes[hi].s, t);
   }
 
   _createRainbowMaterial() {
@@ -586,6 +677,10 @@ class MiniGiantRace {
     return new THREE.MeshToonMaterial({
       map: tex
     });
+  }
+
+  _angleDiff(a, b) {
+    return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   }
 
   _buildCourseVisuals() {
@@ -674,14 +769,16 @@ class MiniGiantRace {
     const puffGeo = new THREE.SphereGeometry(1, 20, 14);
     const cloudMat = new THREE.MeshToonMaterial({ color: 0xffffff });
     const cloudShadeMat = new THREE.MeshToonMaterial({ color: 0xebf4ff });
+    const rimWallMat = new THREE.MeshToonMaterial({ color: 0xf7fbff });
 
     for (const cp of this.cloudPlatforms) {
       const g = new THREE.Group();
       g.position.set(cp.center.x, cp.topY, cp.center.z);
       this.scene.add(g);
 
+      // 見た目上の雲天板とコリジョン半径（cp.radius = 18.0）を完全に一致させる
       const topDisc = new THREE.Mesh(
-        new THREE.CylinderGeometry(cp.radius, cp.radius * 0.94, 2.2, 36),
+        new THREE.CylinderGeometry(cp.radius, cp.radius * 0.94, 2.2, 40),
         cloudMat
       );
       topDisc.position.y = -1.1;
@@ -689,20 +786,45 @@ class MiniGiantRace {
 
       const belly = new THREE.Mesh(puffGeo, cloudShadeMat);
       belly.position.y = -2.0;
-      belly.scale.set(cp.radius * 0.92, cp.thickness * 0.65, cp.radius * 0.92);
+      belly.scale.set(cp.radius * 0.9, cp.thickness * 0.65, cp.radius * 0.9);
       g.add(belly);
 
-      const rimCount = 12;
+      // 外周パフが半径 cp.radius を超えて外にはみ出さないよう内側寄りに配置
+      const rimCount = 14;
       for (let k = 0; k < rimCount; k++) {
         const ang = (k / rimCount) * Math.PI * 2;
         const puff = new THREE.Mesh(puffGeo, k % 2 === 0 ? cloudMat : cloudShadeMat);
         puff.position.set(
-          Math.cos(ang) * (cp.radius - 1.2),
-          -1.55,
-          Math.sin(ang) * (cp.radius - 1.2)
+          Math.cos(ang) * (cp.radius - 4.2),
+          -1.5,
+          Math.sin(ang) * (cp.radius - 4.2)
         );
-        puff.scale.set(cp.radius * 0.34, cp.thickness * 0.45, cp.radius * 0.34);
+        puff.scale.set(4.1, cp.thickness * 0.44, 4.1);
         g.add(puff);
+      }
+
+      // 入口・出口以外の外周フチに「落下防止のフワフワ雲縁ガード」を配置（端からの転落防止）
+      const guardCount = 24;
+      for (let k = 0; k < guardCount; k++) {
+        const ang = (k / guardCount) * Math.PI * 2;
+        const nearEntry = this._angleDiff(ang, cp.entryAngle) < 0.72;
+        const nearExit = this._angleDiff(ang, cp.exitAngle) < 0.72;
+        if (nearEntry || nearExit) continue;
+
+        const gx = Math.cos(ang) * (cp.radius - 0.9);
+        const gz = Math.sin(ang) * (cp.radius - 0.9);
+        const guardPuff = new THREE.Mesh(puffGeo, rimWallMat);
+        guardPuff.position.set(gx, 0.35, gz);
+        guardPuff.scale.set(1.55, 1.05, 1.55);
+        g.add(guardPuff);
+
+        cp.rimColliders.push({
+          x: cp.center.x + gx,
+          z: cp.center.z + gz,
+          yMin: cp.topY - 0.5,
+          yMax: cp.topY + 1.45,
+          r: 1.45
+        });
       }
     }
   }
@@ -792,7 +914,7 @@ class MiniGiantRace {
   }
 
   _buildRacers() {
-    // 移動速度は通常まいまい（10.5 m/s）と同程度（約 8.9 〜 10.6 m/s）、必ずデカ赤が1位ゴール
+    // 移動速度は通常まいまい（10.5 m/s）と同程度。必ずデカ赤が1位ゴール
     const specs = [
       {
         id: 'red',
@@ -801,11 +923,11 @@ class MiniGiantRace {
         outlineColor: 0x3b0d0c,
         mouthInnerColor: '#4a0b0b',
         mouthTongueColor: '#8f1d1d',
-        startS: 10.0,
+        startS: 11.5,
         startU: 0.0,
         laneU: 0.0,
-        finishTime: 38.5,
-        pacePower: 1.18,
+        finishTime: 50.5,
+        pacePower: 1.16,
         goalStopOffset: 16,
         goalStopU: 0.0
       },
@@ -816,10 +938,10 @@ class MiniGiantRace {
         outlineColor: 0x103652,
         mouthInnerColor: '#1f4e78',
         mouthTongueColor: '#4992cc',
-        startS: 30.0,
+        startS: 31.5,
         startU: -12.0,
         laneU: -8.6,
-        finishTime: 40.2,
+        finishTime: 52.2,
         pacePower: 0.85,
         goalStopOffset: 10,
         goalStopU: -11.5
@@ -831,10 +953,10 @@ class MiniGiantRace {
         outlineColor: 0x470f28,
         mouthInnerColor: '#7a1941',
         mouthTongueColor: '#e04884',
-        startS: 30.0,
+        startS: 31.5,
         startU: 12.0,
         laneU: 8.6,
-        finishTime: 41.8,
+        finishTime: 53.8,
         pacePower: 0.94,
         goalStopOffset: 10,
         goalStopU: 11.5
@@ -846,10 +968,10 @@ class MiniGiantRace {
         outlineColor: 0x452805,
         mouthInnerColor: '#8f251b',
         mouthTongueColor: '#d9483b',
-        startS: 10.0,
+        startS: 11.5,
         startU: -21.0,
         laneU: -5.0,
-        finishTime: 43.5,
+        finishTime: 55.5,
         pacePower: 1.00,
         goalStopOffset: 4,
         goalStopU: -15.5
@@ -861,10 +983,10 @@ class MiniGiantRace {
         outlineColor: 0x290c42,
         mouthInnerColor: '#47126b',
         mouthTongueColor: '#8b32b8',
-        startS: 10.0,
+        startS: 11.5,
         startU: 21.0,
         laneU: 5.0,
-        finishTime: 45.8,
+        finishTime: 57.8,
         pacePower: 1.08,
         goalStopOffset: 4,
         goalStopU: 15.5
@@ -950,7 +1072,7 @@ class MiniGiantRace {
     };
   }
 
-  _positionRacerAt(racer, s, u, dt, extraY = 0) {
+  _positionRacerAt(racer, s, u, dt, extraY = 0, isCharging = false) {
     const sample = this.sampleAtS(s);
     if (!sample) return;
 
@@ -988,17 +1110,23 @@ class MiniGiantRace {
       mob.rollQuat.slerp(this._tmpQuat, Math.min(1, dt * 6));
     }
 
-    const k = 58;
-    const damp = 8.5;
-    const force = (1.0 - mob.squashY) * k - mob.squashVel * damp;
-    mob.squashVel += force * dt;
-    mob.squashY += mob.squashVel * dt;
-    mob.squashY = THREE.MathUtils.clamp(mob.squashY, 0.65, 1.32);
+    if (isCharging) {
+      mob.squashY = THREE.MathUtils.lerp(mob.squashY, 0.72, Math.min(1, dt * 6.5));
+      mob.squashVel = 0;
+      mob.setExpression('land', 0.12);
+    } else {
+      const k = 58;
+      const damp = 8.5;
+      const force = (1.0 - mob.squashY) * k - mob.squashVel * damp;
+      mob.squashVel += force * dt;
+      mob.squashY += mob.squashVel * dt;
+      mob.squashY = THREE.MathUtils.clamp(mob.squashY, 0.65, 1.32);
 
-    if (mob.exprTimer > 0) {
-      mob.exprTimer -= dt;
-      if (mob.exprTimer <= 0) {
-        mob.setExpression('normal');
+      if (mob.exprTimer > 0) {
+        mob.exprTimer -= dt;
+        if (mob.exprTimer <= 0) {
+          mob.setExpression('normal');
+        }
       }
     }
 
@@ -1038,6 +1166,11 @@ class MiniGiantRace {
     this.finishedMobCount = 0;
     this.ridingRacer = null;
     this.camLookTargetInit = false;
+    this.needCloudToastCooldown = 0;
+
+    for (const cp of this.cloudPlatforms) {
+      cp.visited = false;
+    }
 
     const startNode = this.nodes[0];
     this.raceCamYaw = Math.atan2(-startNode.T.x, -startNode.T.z);
@@ -1047,14 +1180,20 @@ class MiniGiantRace {
       r.trackS = r.startS;
       r.finished = false;
       r.inGapPrev = false;
+      r.activeElapsed = 0;
+      r.jumpChargeTimer = 0;
+      r.nextGapIdx = 0;
+      r.lastU = r.startU;
+      r.fadeAlpha = 1.0;
+      this._applyMobAlpha(r.mob, 1.0);
       r.mob.squashY = 1.0;
       r.mob.squashVel = 0;
       r.mob.setExpression('normal');
-      this._positionRacerAt(r, r.trackS, r.startU, 0.016, 0);
+      this._positionRacerAt(r, r.trackS, r.startU, 0.016, 0, false);
       r.mob.deltaPos.set(0, 0, 0);
     }
 
-    const playerStartPos = new THREE.Vector3(0, player.radius, 7.0);
+    const playerStartPos = new THREE.Vector3(0, player.radius, 0.2);
     player.facingYaw = Math.PI;
     player.resetTo(playerStartPos);
     player.isGrounded = true;
@@ -1070,27 +1209,55 @@ class MiniGiantRace {
   _updateRacers(dt) {
     if (this.runState !== 'racing' && this.runState !== 'goal_result') {
       for (const r of this.racers) {
-        this._positionRacerAt(r, r.trackS, r.startU, dt, 0);
+        this._positionRacerAt(r, r.trackS, r.startU, dt, 0, false);
         r.mob.deltaPos.set(0, 0, 0);
       }
       return;
     }
 
+    const goalEff = this._getEffAtS(this.goalS);
+    const totalChargeReserve = this.gapRanges.length * 1.0;
+
     for (const r of this.racers) {
-      if (this.raceElapsed >= r.finishTime) {
+      const moveDuration = Math.max(10.0, r.finishTime - totalChargeReserve);
+      let isCharging = false;
+
+      if (r.jumpChargeTimer > 0) {
+        const used = Math.min(dt, r.jumpChargeTimer);
+        r.jumpChargeTimer -= used;
+        if (r.jumpChargeTimer <= 0) {
+          r.nextGapIdx++;
+          r.mob.triggerSquash(1.28);
+          r.mob.setExpression('jump', 1.1);
+          r.activeElapsed += dt - used;
+        } else {
+          isCharging = true;
+        }
+      } else {
+        r.activeElapsed += dt;
+      }
+
+      if (isCharging) {
+        this._positionRacerAt(r, r.trackS, r.lastU, dt, 0, true);
+        continue;
+      }
+
+      if (r.activeElapsed >= moveDuration) {
+        const postElapsed = r.activeElapsed - moveDuration;
         if (!r.finished) {
           r.finished = true;
           this.finishedMobCount++;
           r.mob.setExpression('happy', 4.0);
           r.mob.triggerSquash(1.26);
         }
-        const postT = Math.min(1.0, (this.raceElapsed - r.finishTime) / 2.2);
+        const postT = Math.min(1.0, postElapsed / 2.2);
         const stopS = this.goalS + r.goalStopOffset;
         const curS = THREE.MathUtils.lerp(this.goalS, stopS, postT);
         const curU = THREE.MathUtils.lerp(r.laneU, r.goalStopU, postT);
-        const hopY = postT >= 1.0 ? Math.abs(Math.sin((this.raceElapsed - r.finishTime) * 3.2 + r.laneU)) * 1.4 : 0;
+        const hopY = postT >= 1.0 ? Math.abs(Math.sin(postElapsed * 3.2 + r.laneU)) * 1.4 : 0;
         r.trackS = curS;
-        this._positionRacerAt(r, curS, curU, dt, hopY);
+        r.lastU = curU;
+        this._positionRacerAt(r, curS, curU, dt, hopY, false);
         if (postT >= 1.0) {
           r.mob.facingYaw = -Math.PI * 0.5;
           this._tmpQuat.setFromAxisAngle(this._tmpAxisY, r.mob.facingYaw);
@@ -1100,9 +1267,31 @@ class MiniGiantRace {
         continue;
       }
 
-      const normT = THREE.MathUtils.clamp(this.raceElapsed / r.finishTime, 0, 1);
+      const startEff = this._getEffAtS(r.startS);
+      const normT = THREE.MathUtils.clamp(r.activeElapsed / moveDuration, 0, 1);
       const shapedT = Math.pow(normT, r.pacePower);
-      const newS = THREE.MathUtils.lerp(r.startS, this.goalS, shapedT);
+      const targetEff = THREE.MathUtils.lerp(startEff, goalEff, shapedT);
+      let newS = this._getSAtEff(targetEff);
+
+      if (r.nextGapIdx < this.gapRanges.length) {
+        const nextGap = this.gapRanges[r.nextGapIdx];
+        if (newS >= nextGap.startS) {
+          newS = nextGap.startS;
+          r.jumpChargeTimer = 1.0;
+
+          const gapEff = this._getEffAtS(nextGap.startS);
+          const gapShapedT = THREE.MathUtils.clamp(
+            (gapEff - startEff) / Math.max(0.0001, goalEff - startEff),
+            0,
+            1
+          );
+          r.activeElapsed = Math.pow(gapShapedT, 1 / r.pacePower) * moveDuration;
+          r.trackS = newS;
+          this._positionRacerAt(r, newS, r.lastU, dt, 0, true);
+          continue;
+        }
+      }
+
       r.trackS = newS;
 
       let extraY = 0;
@@ -1112,10 +1301,6 @@ class MiniGiantRace {
           inGap = true;
           const gt = (newS - g.startS) / Math.max(0.01, g.endS - g.startS);
           extraY = 4.0 * g.peakBoost * gt * (1.0 - gt);
-          if (!r.inGapPrev) {
-            r.mob.triggerSquash(1.26);
-            r.mob.setExpression('jump', 1.1);
-          }
           break;
         }
       }
@@ -1125,22 +1310,46 @@ class MiniGiantRace {
       }
       r.inGapPrev = inGap;
 
-      const laneBlend = THREE.MathUtils.clamp(this.raceElapsed / 4.5, 0, 1);
+      const laneBlend = THREE.MathUtils.clamp(r.activeElapsed / 4.5, 0, 1);
       const baseU = THREE.MathUtils.lerp(r.startU, r.laneU, laneBlend);
-      const laneSway = Math.sin(this.raceElapsed * 0.9 + r.laneU) * 1.0;
-      this._positionRacerAt(r, newS, baseU + laneSway, dt, extraY);
+      const laneSway = Math.sin(r.activeElapsed * 0.9 + r.laneU) * 1.0;
+      r.lastU = baseU + laneSway;
+      this._positionRacerAt(r, newS, r.lastU, dt, extraY, false);
     }
   }
 
+  _updateCloudVisits(playerPos) {
+    for (const cp of this.cloudPlatforms) {
+      if (cp.visited) continue;
+
+      const horizD = Math.hypot(playerPos.x - cp.center.x, playerPos.z - cp.center.z);
+      if (
+        horizD <= cp.radius + 3.5 &&
+        playerPos.y >= cp.topY - 2.0
+      ) {
+        cp.visited = true;
+      }
+    }
+  }
+
+  _allCloudsVisited() {
+    for (const cp of this.cloudPlatforms) {
+      if (!cp.visited) return false;
+    }
+    return true;
+  }
+
   _updatePlayerProgress(playerPos) {
+    const allVisited = this._allCloudsVisited();
     let bestIdx = -1;
     let bestDistSq = Infinity;
-    const minS = Math.max(0, this.playerProgressS - 45);
-    const maxS = Math.min(this.totalCourseLength, this.playerProgressS + 75);
+    const minS = Math.max(0, this.playerProgressS - 35);
+    const maxS = Math.min(this.totalCourseLength, this.playerProgressS + 42);
 
     for (let i = 0; i < this.nodes.length; i++) {
       const n = this.nodes[i];
       if (n.s < minS || n.s > maxS) continue;
+      if (!allVisited && n.s >= this.preGoalIslandS) continue;
       const dSq = n.pos.distanceToSquared(playerPos);
       if (dSq < bestDistSq) {
         bestDistSq = dSq;
@@ -1175,7 +1384,7 @@ class MiniGiantRace {
     const v = player.velocity;
     const r = player.radius;
     let rodeMaimai = null;
-    const snapMargin = wasGrounded ? 0.28 : 0.08;
+    const snapMargin = wasGrounded ? 0.30 : 0.10;
 
     const rCenter = Math.hypot(p.x, p.z);
     if (rCenter <= this.islandRadius + r * 0.45) {
@@ -1217,13 +1426,42 @@ class MiniGiantRace {
       const dx = p.x - cp.center.x;
       const dz = p.z - cp.center.z;
       const horizD = Math.hypot(dx, dz);
-      if (horizD > cp.radius + r) continue;
+      const colR = cp.radius + 0.5;
+      if (horizD > colR + r) continue;
 
       const yMin = cp.topY - cp.thickness;
       const yMax = cp.topY;
+
+      // 雲外周の落下防止縁ガード（入口・出口以外）
+      for (const rc of cp.rimColliders) {
+        if (p.y + r <= rc.yMin || p.y - r >= rc.yMax) continue;
+        const rdx = p.x - rc.x;
+        const rdz = p.z - rc.z;
+        const rd = Math.hypot(rdx, rdz);
+        if (rd < rc.r + r && rd > 0.001) {
+          if (p.y >= rc.yMax - 0.45 && v.y <= 2.5) {
+            p.y = rc.yMax + r;
+            if (v.y < 0) v.y = 0;
+            player.isGrounded = true;
+            player.airJumpsLeft = player.getMaxAirJumps();
+          } else {
+            const rnx = rdx / rd;
+            const rnz = rdz / rd;
+            const pen = rc.r + r - rd;
+            p.x += rnx * pen;
+            p.z += rnz * pen;
+            const vn = v.x * rnx + v.z * rnz;
+            if (vn < 0) {
+              v.x -= rnx * vn;
+              v.z -= rnz * vn;
+            }
+          }
+        }
+      }
+
       if (p.y + r <= yMin || p.y - r > yMax + snapMargin) continue;
 
-      if (p.y >= yMax - 0.9 && v.y <= 3.5 && horizD <= cp.radius + r * 0.72) {
+      if (p.y >= yMax - 1.1 && v.y <= 3.5 && horizD <= colR + r * 0.88) {
         const vn = v.y;
         p.y = yMax + r;
         if (v.y < 0) v.y = 0;
@@ -1235,7 +1473,7 @@ class MiniGiantRace {
           if (sound) sound.playLand();
         }
       } else if (p.y < yMax - 0.6 && horizD > 0.001) {
-        const pen = cp.radius + r - horizD;
+        const pen = colR + r - horizD;
         const nx = dx / horizD;
         const nz = dz / horizD;
         p.x += nx * pen;
@@ -1270,7 +1508,7 @@ class MiniGiantRace {
         const u = ((p.x - surfX) * bx + (p.z - surfZ) * bz) / bLen;
         const hw = THREE.MathUtils.lerp(nA.halfWidth, nB.halfWidth, t);
 
-        if (Math.abs(u) <= hw + r * 0.6) {
+        if (Math.abs(u) <= hw + r * 0.72) {
           const thickness = 0.65;
           if (p.y >= surfY - thickness - 0.5 && p.y - r <= surfY + snapMargin && v.y <= 4.0) {
             const vn = v.y;
@@ -1332,6 +1570,9 @@ class MiniGiantRace {
   update(dt, player, controls, physics, sound) {
     this.time += dt;
     this.skyDome.position.copy(player.position);
+    if (this.needCloudToastCooldown > 0) {
+      this.needCloudToastCooldown = Math.max(0, this.needCloudToastCooldown - dt);
+    }
 
     for (const bc of this.bgClouds) {
       bc.group.position.y = bc.baseY + Math.sin(this.time * 0.8 + bc.phase) * 0.45;
@@ -1342,6 +1583,7 @@ class MiniGiantRace {
     let justGoal = false;
     let shouldReturnGiantIsland = false;
     let fellCheckPoint = false;
+    let needAllCloudsToast = false;
 
     if (this.runState === 'intro_dialogue') {
       this.stateTimer += dt;
@@ -1349,7 +1591,7 @@ class MiniGiantRace {
       this._updateRacers(dt);
       player.updateVisuals(dt, this.getShadowGroundInfo(player.position.x, player.position.y, player.position.z));
 
-      if (this.stateTimer >= 3.0) {
+      if (this.stateTimer >= 4.0) {
         this.runState = 'countdown';
         this.stateTimer = 0;
         this.countdownStep = 3;
@@ -1365,7 +1607,8 @@ class MiniGiantRace {
         rank: 6,
         justGoal: false,
         shouldReturnGiantIsland: false,
-        fellCheckPoint: false
+        fellCheckPoint: false,
+        needAllCloudsToast: false
       };
     }
 
@@ -1409,7 +1652,8 @@ class MiniGiantRace {
         rank: 6,
         justGoal: false,
         shouldReturnGiantIsland: false,
-        fellCheckPoint: false
+        fellCheckPoint: false,
+        needAllCloudsToast: false
       };
     }
 
@@ -1471,6 +1715,7 @@ class MiniGiantRace {
         }
       }
 
+      this._updateCloudVisits(player.position, sound);
       this._updatePlayerProgress(player.position);
 
       const curSample = this.sampleAtS(this.playerProgressS);
@@ -1485,7 +1730,14 @@ class MiniGiantRace {
         if (sound) sound.playRespawn();
       }
 
-      if (this.playerProgressS >= this.goalS - 1.2) {
+      const allCloudsVisited = this._allCloudsVisited();
+      const nearGoalGate =
+        Math.abs(player.position.z - this.goalLinePos.z) < 16.5 &&
+        player.position.x >= this.goalLinePos.x - 1.2 &&
+        player.position.x <= this.goalLinePos.x + 8.0 &&
+        player.position.y < 8.0;
+
+      if (allCloudsVisited && this.playerProgressS >= this.goalS - 1.2) {
         this.finalRank = this._computeCurrentRank();
         this.runState = 'goal_result';
         this.stateTimer = 0;
@@ -1494,6 +1746,9 @@ class MiniGiantRace {
         if (sound && typeof sound.playRaceFinish === 'function') {
           sound.playRaceFinish(this.finalRank);
         }
+      } else if (!allCloudsVisited && nearGoalGate && this.needCloudToastCooldown <= 0) {
+        this.needCloudToastCooldown = 2.6;
+        needAllCloudsToast = true;
       }
     } else if (this.runState === 'goal_result') {
       this.raceElapsed += dt;
@@ -1524,7 +1779,8 @@ class MiniGiantRace {
       finalRank: this.finalRank,
       justGoal,
       shouldReturnGiantIsland,
-      fellCheckPoint
+      fellCheckPoint,
+      needAllCloudsToast
     };
   }
 
@@ -1542,7 +1798,7 @@ class MiniGiantRace {
 
     for (const cp of this.cloudPlatforms) {
       const horizD = Math.hypot(px - cp.center.x, pz - cp.center.z);
-      if (horizD <= cp.radius && cp.topY <= py + 0.35 && (bestY === null || cp.topY > bestY)) {
+      if (horizD <= cp.radius + 0.5 && cp.topY <= py + 0.35 && (bestY === null || cp.topY > bestY)) {
         bestY = cp.topY;
         bestNormal.set(0, 1, 0);
       }
@@ -1590,6 +1846,74 @@ class MiniGiantRace {
 
     if (bestY === null) return null;
     return { y: bestY, normal: bestNormal };
+  }
+
+  _applyMobAlpha(mob, alpha) {
+    const isTrans = alpha < 0.99;
+    const sMat = mob.sphereMesh ? mob.sphereMesh.material : null;
+    const oMat = mob.outlineMesh ? mob.outlineMesh.material : null;
+
+    if (sMat) {
+      if (sMat.transparent !== isTrans) {
+        sMat.transparent = isTrans;
+        sMat.depthWrite = !isTrans;
+        sMat.needsUpdate = true;
+      }
+      sMat.opacity = alpha;
+    }
+    if (oMat) {
+      if (oMat.transparent !== isTrans) {
+        oMat.transparent = isTrans;
+        oMat.depthWrite = !isTrans;
+        oMat.needsUpdate = true;
+      }
+      oMat.opacity = isTrans ? alpha * 0.72 : 1.0;
+    }
+  }
+
+  _updateRacerCameraFade(camera, player, dt) {
+    const camPos = camera.position;
+    const pPos = player.position;
+    this._tmpVec1.subVectors(pPos, camPos);
+    const segLen = this._tmpVec1.length();
+    if (segLen < 0.001) return;
+    this._tmpVec1.divideScalar(segLen);
+
+    const checkFade = this.runState === 'racing' || this.runState === 'goal_result';
+
+    for (const r of this.racers) {
+      let targetAlpha = 1.0;
+      if (checkFade) {
+        this._tmpVec2.subVectors(r.mob.position, camPos);
+        const camDist = this._tmpVec2.length();
+        const proj = this._tmpVec2.dot(this._tmpVec1);
+
+        if (camDist < r.mob.radius + 1.8) {
+          targetAlpha = 0.25;
+        } else if (proj > -r.mob.radius * 0.6 && proj < segLen + 1.2) {
+          const clampedProj = THREE.MathUtils.clamp(proj, 0, segLen);
+          const cx = camPos.x + this._tmpVec1.x * clampedProj;
+          const cy = camPos.y + this._tmpVec1.y * clampedProj;
+          const cz = camPos.z + this._tmpVec1.z * clampedProj;
+          const distToRay = Math.hypot(
+            r.mob.position.x - cx,
+            r.mob.position.y - cy,
+            r.mob.position.z - cz
+          );
+          if (distToRay < r.mob.radius + 1.8) {
+            targetAlpha = 0.28;
+          }
+        }
+      }
+
+      if (typeof r.fadeAlpha !== 'number') r.fadeAlpha = 1.0;
+      const step = dt >= 1.0 ? 1.0 : Math.min(1, dt * 12.0);
+      r.fadeAlpha = THREE.MathUtils.lerp(r.fadeAlpha, targetAlpha, step);
+      if (Math.abs(r.fadeAlpha - 1.0) < 0.01 && targetAlpha === 1.0) {
+        r.fadeAlpha = 1.0;
+      }
+      this._applyMobAlpha(r.mob, r.fadeAlpha);
+    }
   }
 
   updateCamera(camera, lookTarget, player, dt) {
@@ -1641,5 +1965,7 @@ class MiniGiantRace {
 
     camera.position.set(camX, camY, camZ);
     camera.lookAt(lookTarget);
+
+    this._updateRacerCameraFade(camera, player, dt);
   }
 }

@@ -2132,6 +2132,10 @@ class MaimaiGame {
         );
       }
 
+      if (res.needAllCloudsToast) {
+        this.ui.showToast('すべての雲を通ってからゴールしてね！', 2.4);
+      }
+
       if (res.fellCheckPoint) {
         this.ui.setRespawnFlash(true);
         setTimeout(() => {

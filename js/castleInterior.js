@@ -15,6 +15,8 @@ class CastleInterior {
     this.isFloorHidden = false;
 
     this.reflectionPool = new Map();
+    this.transparentCoins = [];
+    this.collectedTransparentCoins = new Set();
 
     this._createLighting();
     this._createDayNightSky();
@@ -23,6 +25,7 @@ class CastleInterior {
     this._createWarpPortal();
     this._createFlyWarpPortal();
     this._createPinballWarpPortal();
+    this._createTransparentCoins();
   }
 
   _createLighting() {
@@ -848,6 +851,139 @@ class CastleInterior {
     const dx = pos.x - this.pinballPortalX;
     const dz = pos.z - this.pinballPortalZ;
     return Math.hypot(dx, dz) < 1.38 && pos.y >= 0 && pos.y < 3.4;
+  }
+
+  _createTransparentCoinGlowTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0.0, 'rgba(225, 255, 255, 0.95)');
+    grad.addColorStop(0.45, 'rgba(130, 236, 255, 0.45)');
+    grad.addColorStop(1.0, 'rgba(130, 236, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  _createTransparentCoins() {
+    const coinGeo = new THREE.OctahedronGeometry(0.55, 0);
+    coinGeo.scale(0.92, 1.12, 0.55);
+    const coinMat = new THREE.MeshBasicMaterial({
+      color: 0xbef6ff,
+      transparent: true,
+      opacity: 0.88
+    });
+    const glowTex = this._createTransparentCoinGlowTexture();
+    const glowMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    const count = 10;
+    const ringRadius = 6.6;
+    const baseY = 1.6;
+
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2;
+      const basePos = new THREE.Vector3(
+        Math.cos(ang) * ringRadius,
+        baseY,
+        Math.sin(ang) * ringRadius
+      );
+      const group = new THREE.Group();
+      group.position.copy(basePos);
+
+      const mesh = new THREE.Mesh(coinGeo, coinMat);
+      group.add(mesh);
+
+      const glow = new THREE.Sprite(glowMat);
+      glow.scale.set(2.0, 2.0, 1);
+      group.add(glow);
+
+      group.visible = false;
+      this.scene.add(group);
+
+      this.transparentCoins.push({
+        id: `castle_interior_tcoin_${i}`,
+        group,
+        mesh,
+        basePos,
+        phase: i * 0.65,
+        collecting: false,
+        collectAge: 0
+      });
+    }
+  }
+
+  resetTransparentCoins() {
+    this.collectedTransparentCoins.clear();
+    for (const coin of this.transparentCoins) {
+      coin.collecting = false;
+      coin.collectAge = 0;
+      coin.group.scale.setScalar(1.0);
+      coin.group.position.copy(coin.basePos);
+      coin.group.visible = false;
+    }
+  }
+
+  updateTransparentCoins(dt, playerPos, playerRadius, isSunglassesOn, canCollect) {
+    let collectedCount = 0;
+    const hitDist = playerRadius + 0.98;
+    const hitDistSq = hitDist * hitDist;
+
+    for (const coin of this.transparentCoins) {
+      if (coin.collecting) {
+        coin.collectAge += dt;
+        const t = coin.collectAge / 0.34;
+        if (t >= 1.0) {
+          coin.collecting = false;
+          coin.group.visible = false;
+          coin.group.scale.setScalar(1.0);
+          coin.group.position.copy(coin.basePos);
+        } else {
+          coin.group.visible = isSunglassesOn;
+          coin.group.position.y = coin.basePos.y + Math.sin(t * Math.PI * 0.5) * 1.45;
+          coin.mesh.rotation.y += dt * 16.0;
+          const sc = t < 0.25
+            ? THREE.MathUtils.lerp(1.0, 1.35, t / 0.25)
+            : THREE.MathUtils.lerp(1.35, 0.0, (t - 0.25) / 0.75);
+          coin.group.scale.setScalar(Math.max(0.001, sc));
+        }
+        continue;
+      }
+
+      if (!isSunglassesOn || this.collectedTransparentCoins.has(coin.id)) {
+        coin.group.visible = false;
+        continue;
+      }
+
+      coin.group.visible = true;
+      const bob = Math.sin(this.time * 2.6 + coin.phase) * 0.14;
+      coin.group.position.y = coin.basePos.y + bob;
+      coin.mesh.rotation.y = this.time * 2.2 + coin.phase;
+      coin.group.scale.setScalar(1.0);
+
+      if (canCollect && playerPos) {
+        const dx = playerPos.x - coin.basePos.x;
+        const dy = playerPos.y - (coin.basePos.y + bob);
+        const dz = playerPos.z - coin.basePos.z;
+        if (dx * dx + dy * dy + dz * dz <= hitDistSq) {
+          coin.collecting = true;
+          coin.collectAge = 0;
+          this.collectedTransparentCoins.add(coin.id);
+          collectedCount++;
+        }
+      }
+    }
+
+    return collectedCount;
   }
 
   _syncPlayerReflection(key, playerObj, visible) {

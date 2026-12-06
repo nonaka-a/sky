@@ -547,6 +547,23 @@ class SoundManager {
     }
   }
 
+  playSunglassesToggle(equipped = true) {
+    this.init();
+    if (equipped) {
+      this.playTone(659.25, 987.77, 0.14, 'sine', 0.12, 0);
+      this.playTone(1318.51, 1567.98, 0.18, 'triangle', 0.09, 0.05);
+    } else {
+      this.playTone(740, 520, 0.12, 'sine', 0.1, 0);
+    }
+  }
+
+  playTransparentGreet() {
+    this.init();
+    this.playTone(783.99, 783.99, 0.1, 'sine', 0.12, 0);
+    this.playTone(1174.66, 1174.66, 0.14, 'sine', 0.11, 0.07);
+    this.playTone(1567.98, 1567.98, 0.24, 'triangle', 0.1, 0.14);
+  }
+
   startBgm() {
     if (!this.enabled) return;
     this.init();

@@ -10,6 +10,7 @@ class MaimaiGame {
     this.skyCount = this._loadSkyCount();
     this.ownedItems = this._loadOwnedItems();
     this.wingsDesired = false;
+    this.sunglassesDesired = false;
     this.isAtShopCounter = false;
     this.isShopAsking = false;
 
@@ -50,6 +51,7 @@ class MaimaiGame {
     this.isTouchingStar = false;
     this.isTouchingPurple = false;
     this.isTouchingPink = false;
+    this.isTouchingTransparent = false;
     this.isStarAsking = false;
     this.isPinkAsking = false;
     this.pinkDialogueIndex = 0;
@@ -199,6 +201,8 @@ class MaimaiGame {
     this.ownedItems = {};
     this._saveOwnedItems();
     this.wingsDesired = false;
+    this.sunglassesDesired = false;
+    this.isTouchingTransparent = false;
     this.isPinkAsking = false;
     this.pinkDialogueIndex = 0;
     if (this.world && this.world.gardenIsland) {
@@ -217,13 +221,22 @@ class MaimaiGame {
     const inSlider = this.currentArea === 'mini_skySlider';
     const inFly = this.currentArea === 'mini_flyContest';
     const inPinball = this.currentArea === 'mini_pinball';
+    const inRace = this.currentArea === 'mini_giantRace';
+
     const canUseWings = !!this.ownedItems.angel_wings && !inSlider && !inFly && !inPinball;
     const equipped = inFly ? !!this.ownedItems.angel_wings : (canUseWings && this.wingsDesired);
+
+    const canUseSunglasses = !!this.ownedItems.transparent_sunglasses && !inSlider && !inFly && !inPinball && !inRace;
+    const sunglassesEquipped = canUseSunglasses && this.sunglassesDesired;
+
     if (this.player) {
       this.player.setWingsEquipped(equipped);
+      this.player.setSunglassesEquipped(sunglassesEquipped);
     }
     if (this.ui) {
       this.ui.updateWingsButton(canUseWings, equipped);
+      this.ui.updateSunglassesButton(canUseSunglasses, sunglassesEquipped, canUseWings);
+      this.ui.setSunglassesOverlay(sunglassesEquipped);
     }
   }
 
@@ -238,6 +251,22 @@ class MaimaiGame {
       this.sound.playClick();
     }
     this.sendStatePacket();
+  }
+
+  toggleSunglassesEquipped() {
+    if (
+      !this.ownedItems.transparent_sunglasses ||
+      this.currentArea === 'mini_skySlider' ||
+      this.currentArea === 'mini_flyContest' ||
+      this.currentArea === 'mini_pinball' ||
+      this.currentArea === 'mini_giantRace'
+    ) return;
+    this.sunglassesDesired = !this.sunglassesDesired;
+    this._syncWingsButtonAndEquip();
+    this.sound.playSunglassesToggle(this.sunglassesDesired);
+    if (!this.sunglassesDesired) {
+      this.isTouchingTransparent = false;
+    }
   }
 
   openShopFromDialogue() {
@@ -307,6 +336,27 @@ class MaimaiGame {
     this.ui.showToast('「まほうのタネ」をかったよ！', 3.0);
   }
 
+  buyTransparentSunglasses() {
+    if (this.ownedItems.transparent_sunglasses) return;
+    const price = 250;
+    if (this.skyCount < price) {
+      this.sound.playClick();
+      this.ui.showToast('スカイがたりないよ！', 2.2);
+      return;
+    }
+
+    this.skyCount -= price;
+    this._saveSkyCount();
+    this.ownedItems.transparent_sunglasses = true;
+    this._saveOwnedItems();
+
+    this.ui.updateSkyCount(this.skyCount, true);
+    this.ui.refreshShopUI();
+    this._syncWingsButtonAndEquip();
+    this.sound.playBuy();
+    this.ui.showToast('「とうめいサングラス」をかったよ！', 3.0);
+  }
+
   onDialogueTap() {
     if (!this.isPlaying || this.isPaused) return;
     if (this.isGiantRedAsking && this.giantRedTalkPhase === 1) {
@@ -358,6 +408,7 @@ class MaimaiGame {
     this.player.clearJumpCharge();
     this.player.isRidingPartner = false;
     this.player.velocity.set(0, 0, 0);
+    this.ui.setSunglassesOverlay(false);
     this.ui.setCutsceneMode(true);
 
     this.beanstalkCutscene = {
@@ -443,6 +494,7 @@ class MaimaiGame {
     this.beanstalkCutscene.active = false;
     if (this.isPlaying) {
       this.ui.setCutsceneMode(false);
+      this._syncWingsButtonAndEquip();
     }
   }
 
@@ -1687,6 +1739,7 @@ class MaimaiGame {
     this.isTouchingStar = false;
     this.isTouchingPurple = false;
     this.isTouchingPink = false;
+    this.isTouchingTransparent = false;
     this.isPinkAsking = false;
     this.pinkDialogueIndex = 0;
 
@@ -1707,6 +1760,7 @@ class MaimaiGame {
     this.player.safeLocalOffset.set(0, 3.5, 0);
     this.player.safeFallbackPos.set(0, 4.5, 0);
     this.world.resetSessionCoins();
+    this.castleInterior.resetTransparentCoins();
     this.giantIsland.resetCoins();
     this.giantIsland.resetMaimais();
     this.world.gardenIsland.setBeanstalkGrown(!!this.ownedItems.beanstalk_grown);
@@ -1714,6 +1768,7 @@ class MaimaiGame {
     this.world.starBuddy.reset();
     this.world.purpleBuddy.reset();
     this.world.pinkBuddy.reset();
+    this.world.transparentBuddy.reset();
     this.camYaw = 0;
     this.camPitch = 0.36;
 
@@ -1748,11 +1803,13 @@ class MaimaiGame {
     this.isTouchingStar = false;
     this.isTouchingPurple = false;
     this.isTouchingPink = false;
+    this.isTouchingTransparent = false;
     this.isStarAsking = false;
     this.isPinkAsking = false;
     this.pinkDialogueIndex = 0;
     this.isAtShopCounter = false;
     this.wingsDesired = false;
+    this.sunglassesDesired = false;
 
     this.player.setScene(this.scene);
     this.player.setColorTheme('red');
@@ -1760,6 +1817,7 @@ class MaimaiGame {
     this._syncWingsButtonAndEquip();
     this.player.resetTo(new THREE.Vector3(0, 4.5, 0));
     this.world.resetSessionCoins();
+    this.castleInterior.resetTransparentCoins();
     this.giantIsland.resetCoins();
     this.giantIsland.resetMaimais();
     this.world.gardenIsland.setBeanstalkGrown(!!this.ownedItems.beanstalk_grown);
@@ -1767,6 +1825,7 @@ class MaimaiGame {
     this.world.starBuddy.reset();
     this.world.purpleBuddy.reset();
     this.world.pinkBuddy.reset();
+    this.world.transparentBuddy.reset();
   }
 
   onResize() {
@@ -2216,6 +2275,7 @@ class MaimaiGame {
     const isJumpHolding = this.controls.isJumpHolding();
 
     let giantCollisionRes = null;
+    let touchedTransparent = false;
 
     if (this.currentArea === 'giant_island' && this.giantIntro.active) {
       this.player.jumpBufferTimer = 0;
@@ -2374,6 +2434,14 @@ class MaimaiGame {
             (name) => this.sendSe(name),
             wasGrounded
           );
+          if (this.world.transparentBuddy) {
+            touchedTransparent = this.world.transparentBuddy.resolveCollision(
+              this.player.position,
+              this.player.velocity,
+              this.player.radius,
+              this.player.hasSunglassesEquipped
+            );
+          }
         }
 
         if (partnerHere) {
@@ -2464,6 +2532,39 @@ class MaimaiGame {
         this.addSky(gotSky);
         this.sound.playCoin();
         this.player.setExpression('happy', 0.45);
+      }
+
+      const gotTransparentSky = this.world.updateTransparentFeatures(
+        dt,
+        this.player.position,
+        this.player.radius,
+        this.player.hasSunglassesEquipped,
+        !this.isRespawning && !this.isAreaTransitioning
+      );
+      if (gotTransparentSky > 0) {
+        this.addSky(gotTransparentSky);
+        this.sound.playCoin();
+        this.player.setExpression('happy', 0.45);
+      }
+
+      if (this.player.hasSunglassesEquipped) {
+        const transparentDist = this.player.position.distanceTo(this.world.transparentBuddy.group.position);
+        if (touchedTransparent || transparentDist < 1.55) {
+          if (!this.isTouchingTransparent) {
+            this.isTouchingTransparent = true;
+            this.isStarAsking = false;
+            this.isPinkAsking = false;
+            this.world.starBuddy.cancelAsking();
+            this.world.transparentBuddy.setExpression('surprised', 4.5);
+            this.player.setExpression('happy', 1.2);
+            this.sound.playTransparentGreet();
+            this.ui.showDialogue('…え !?もしかしてボクのこと見えてる？', 4.5, 'transparent', false);
+          }
+        } else if (transparentDist > 3.6) {
+          this.isTouchingTransparent = false;
+        }
+      } else {
+        this.isTouchingTransparent = false;
       }
 
       const atCounter = this.world.shopIsland && this.world.shopIsland.isPlayerAtCounter(this.player.position);
@@ -2644,6 +2745,19 @@ class MaimaiGame {
         this.remotePlayer,
         partnerHere
       );
+
+      const gotCastleTSky = this.castleInterior.updateTransparentCoins(
+        dt,
+        this.player.position,
+        this.player.radius,
+        this.player.hasSunglassesEquipped,
+        !this.isRespawning && !this.isAreaTransitioning
+      );
+      if (gotCastleTSky > 0) {
+        this.addSky(gotCastleTSky);
+        this.sound.playCoin();
+        this.player.setExpression('happy', 0.45);
+      }
 
       if (
         !this.isAreaTransitioning &&

@@ -276,4 +276,27 @@ class CumulonimbusCloud extends StructureBase {
     });
     return spots;
   }
+
+  getTransparentCoinSpots() {
+    const spots = [];
+    const count = 8;
+    const ringRadius = 4.6;
+    const summitRx = 7.8;
+    const summitRy = 2.2;
+    const summitCy = this.summitLocalY - summitRy;
+    const surfY = summitCy + summitRy * Math.sqrt(1 - (ringRadius / summitRx) * (ringRadius / summitRx));
+
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2;
+      spots.push({
+        id: `cumulonimbus_summit_tcoin_${i}`,
+        pos: new THREE.Vector3(
+          this.position.x + Math.cos(ang) * ringRadius,
+          this.position.y + surfY + 0.9,
+          this.position.z + Math.sin(ang) * ringRadius
+        )
+      });
+    }
+    return spots;
+  }
 }

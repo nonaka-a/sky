@@ -1731,3 +1731,318 @@ class PinkMaimaiBuddy {
     this.dropShadow.scale.setScalar(shadowScale);
   }
 }
+
+class TransparentMaimaiBuddy {
+  constructor(anchorPos) {
+    this.anchorPos = anchorPos.clone();
+    this.radius = 0.6;
+    this.baseYaw = Math.PI * 0.15;
+    this.facingYaw = this.baseYaw;
+    this.squashY = 1.0;
+
+    this.expression = 'normal';
+    this.exprTimer = 0;
+    this.blinkTimer = 2.6;
+    this.isBlinking = false;
+
+    this.group = new THREE.Group();
+    this.bodyPivot = new THREE.Group();
+    this.group.add(this.bodyPivot);
+
+    this._createVisuals();
+    this.group.position.copy(this.anchorPos);
+    this.group.rotation.y = this.facingYaw;
+    this.group.visible = false;
+  }
+
+  reset() {
+    this.facingYaw = this.baseYaw;
+    this.squashY = 1.0;
+    this.group.position.copy(this.anchorPos);
+    this.group.rotation.y = this.facingYaw;
+    this.group.visible = false;
+    this.dropShadow.visible = false;
+    this.setExpression('normal');
+  }
+
+  _createGlowTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+    grad.addColorStop(0.0, 'rgba(215, 252, 255, 0.95)');
+    grad.addColorStop(0.45, 'rgba(130, 236, 255, 0.48)');
+    grad.addColorStop(1.0, 'rgba(130, 236, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  _createVisuals() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 1024;
+    this.canvas.height = 512;
+    this.ctx = this.canvas.getContext('2d');
+    this.texture = new THREE.CanvasTexture(this.canvas);
+    this.texture.encoding = THREE.sRGBEncoding;
+
+    this._drawFace('normal', false);
+
+    const sphereGeo = new THREE.SphereGeometry(this.radius, 36, 36);
+    const sphereMat = new THREE.MeshBasicMaterial({
+      map: this.texture,
+      transparent: true,
+      opacity: 0.74
+    });
+    this.sphereMesh = new THREE.Mesh(sphereGeo, sphereMat);
+    this.sphereMesh.rotation.y = -Math.PI / 2;
+    this.bodyPivot.add(this.sphereMesh);
+
+    const outlineGeo = new THREE.SphereGeometry(this.radius * 1.075, 32, 32);
+    const outlineMat = new THREE.MeshBasicMaterial({
+      color: 0xbef5ff,
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 0.65
+    });
+    this.bodyPivot.add(new THREE.Mesh(outlineGeo, outlineMat));
+
+    const auraGeo = new THREE.SphereGeometry(this.radius * 1.18, 24, 20);
+    const auraMat = new THREE.MeshBasicMaterial({
+      color: 0x99ecff,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.auraMesh = new THREE.Mesh(auraGeo, auraMat);
+    this.bodyPivot.add(this.auraMesh);
+
+    const glowTex = this._createGlowTexture();
+    const spriteMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.glowSprite = new THREE.Sprite(spriteMat);
+    this.glowSprite.scale.set(2.5, 2.5, 1);
+    this.group.add(this.glowSprite);
+
+    const shadowGeo = new THREE.CircleGeometry(this.radius * 1.05, 24);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x8ef2ff,
+      transparent: true,
+      opacity: 0.36,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.dropShadow = new THREE.Mesh(shadowGeo, shadowMat);
+    this.dropShadow.rotation.x = -Math.PI / 2;
+    this.dropShadow.position.set(
+      this.anchorPos.x,
+      this.anchorPos.y - this.radius + 0.04,
+      this.anchorPos.z
+    );
+    this.dropShadow.visible = false;
+  }
+
+  _drawFace(expr, blinking) {
+    const ctx = this.ctx;
+    const w = 1024;
+    const h = 512;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.fillStyle = '#aaf0ff';
+    ctx.fillRect(0, 0, w, h);
+
+    const cx = w * 0.5;
+    const cy = h * 0.49;
+
+    ctx.fillStyle = 'rgba(130, 232, 255, 0.62)';
+    ctx.beginPath();
+    ctx.ellipse(cx - 82, cy + 20, 20, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 82, cy + 20, 20, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const eyeY = cy - 24;
+    const eyeOffsetX = 48;
+
+    if (blinking && expr !== 'surprised') {
+      ctx.strokeStyle = '#184b6b';
+      ctx.lineWidth = 9;
+      ctx.lineCap = 'round';
+      [-1, 1].forEach((side) => {
+        ctx.beginPath();
+        ctx.arc(cx + side * eyeOffsetX, eyeY + 6, 17, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+      });
+    } else {
+      [-1, 1].forEach((side) => {
+        const ex = cx + side * eyeOffsetX;
+        const ey = eyeY;
+        const eyeRadius = expr === 'surprised' ? 25 : 21;
+
+        const eyeGrad = ctx.createLinearGradient(ex, ey - eyeRadius, ex, ey + eyeRadius);
+        eyeGrad.addColorStop(0, '#0c2c42');
+        eyeGrad.addColorStop(0.7, '#1a4c6e');
+        eyeGrad.addColorStop(1, '#3782ad');
+
+        ctx.fillStyle = eyeGrad;
+        ctx.beginPath();
+        ctx.arc(ex, ey, eyeRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ex - 7, ey - 8, expr === 'surprised' ? 8.5 : 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (expr === 'happy') {
+          ctx.beginPath();
+          ctx.arc(ex + 7, ey + 8, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    }
+
+    const mouthY = cy + 20;
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#184b6b';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    if (expr === 'surprised') {
+      ctx.fillStyle = '#3b8fb8';
+      ctx.beginPath();
+      ctx.arc(cx, mouthY + 20, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (expr === 'happy') {
+      const mouthW = 60;
+      const mouthH = 34;
+      ctx.fillStyle = '#3b8fb8';
+      ctx.beginPath();
+      ctx.moveTo(cx - mouthW, mouthY);
+      ctx.quadraticCurveTo(cx, mouthY + 10, cx + mouthW, mouthY);
+      ctx.quadraticCurveTo(cx + mouthW * 0.75, mouthY + mouthH * 1.4, cx, mouthY + mouthH * 1.4);
+      ctx.quadraticCurveTo(cx - mouthW * 0.75, mouthY + mouthH * 1.4, cx - mouthW, mouthY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, mouthY + 14, 18, 0.12 * Math.PI, 0.88 * Math.PI);
+      ctx.stroke();
+    }
+
+    this.texture.needsUpdate = true;
+  }
+
+  setExpression(expr, duration = 0) {
+    if (this.expression !== expr) {
+      this.expression = expr;
+      this._drawFace(this.expression, this.isBlinking);
+    }
+    if (duration > 0) {
+      this.exprTimer = duration;
+    }
+  }
+
+  resolveCollision(pos, vel, radius, isSunglassesOn) {
+    if (!isSunglassesOn) return false;
+    const curPos = this.group.position;
+    const dx = pos.x - curPos.x;
+    const dy = pos.y - curPos.y;
+    const dz = pos.z - curPos.z;
+    const distSq = dx * dx + dy * dy + dz * dz;
+    const minDist = radius + this.radius;
+    if (distSq >= minDist * minDist || distSq < 0.00001) return false;
+
+    const dist = Math.sqrt(distSq);
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const nz = dz / dist;
+    const pen = minDist - dist;
+
+    pos.x += nx * pen;
+    pos.y += ny * pen;
+    pos.z += nz * pen;
+
+    const vn = vel.x * nx + vel.y * ny + vel.z * nz;
+    if (vn < 0) {
+      vel.x -= nx * vn;
+      vel.y -= ny * vn;
+      vel.z -= nz * vn;
+    }
+    return true;
+  }
+
+  update(time, dt, playerPos, isSunglassesOn) {
+    if (!isSunglassesOn) {
+      this.group.visible = false;
+      this.dropShadow.visible = false;
+      return;
+    }
+
+    this.group.visible = true;
+    this.dropShadow.visible = true;
+
+    this.blinkTimer -= dt;
+    if (this.blinkTimer <= 0) {
+      this.isBlinking = !this.isBlinking;
+      this.blinkTimer = this.isBlinking ? 0.11 : (2.6 + Math.random() * 2.5);
+      this._drawFace(this.expression, this.isBlinking);
+    }
+
+    if (this.exprTimer > 0) {
+      this.exprTimer -= dt;
+      if (this.exprTimer <= 0) {
+        this.setExpression('normal');
+      }
+    }
+
+    const distPlayer = this.anchorPos.distanceTo(playerPos);
+    let hopY = 0;
+    let targetSquash = 1.0;
+
+    if (distPlayer < 5.2) {
+      const lookYaw = Math.atan2(playerPos.x - this.anchorPos.x, playerPos.z - this.anchorPos.z);
+      const diff = Math.atan2(Math.sin(lookYaw - this.facingYaw), Math.cos(lookYaw - this.facingYaw));
+      this.facingYaw += diff * Math.min(1, dt * 8);
+
+      const bounceWave = Math.max(0, Math.sin(time * 4.5));
+      hopY = bounceWave * 0.2;
+      targetSquash = bounceWave > 0.15 ? 1.1 : 0.92;
+    } else {
+      const diff = Math.atan2(Math.sin(this.baseYaw - this.facingYaw), Math.cos(this.baseYaw - this.facingYaw));
+      this.facingYaw += diff * Math.min(1, dt * 4);
+
+      const idleWave = Math.max(0, Math.sin(time * 2.1));
+      hopY = idleWave * 0.09;
+      targetSquash = 1.0 + Math.sin(time * 2.1) * 0.04;
+    }
+
+    this.squashY = THREE.MathUtils.lerp(this.squashY, targetSquash, Math.min(1, dt * 14));
+    const xzScale = 1 / Math.sqrt(this.squashY);
+    this.bodyPivot.scale.set(xzScale, this.squashY, xzScale);
+
+    const bottomOffset = (this.squashY - 1.0) * this.radius * 0.65;
+    this.group.position.set(
+      this.anchorPos.x,
+      this.anchorPos.y + hopY + bottomOffset,
+      this.anchorPos.z
+    );
+    this.group.rotation.y = this.facingYaw;
+
+    const glowPulse = 2.35 + Math.sin(time * 3.2) * 0.25;
+    this.glowSprite.scale.set(glowPulse, glowPulse, 1);
+
+    const shadowScale = THREE.MathUtils.clamp(1.0 - hopY * 0.45, 0.65, 1.0);
+    this.dropShadow.scale.setScalar(shadowScale);
+  }
+}

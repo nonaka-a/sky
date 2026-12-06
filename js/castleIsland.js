@@ -355,4 +355,12 @@ class CastleIsland extends StructureBase {
       )
     }));
   }
+
+  getTransparentBuddyAnchor(radius = 0.6) {
+    return new THREE.Vector3(
+      this.position.x + 7.4,
+      this.groundWorldY + radius,
+      this.position.z - 2.8
+    );
+  }
 }

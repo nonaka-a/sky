@@ -42,6 +42,7 @@ class Player {
     this.coyoteTimer = 0;
     this.jumpBufferTimer = 0;
     this.hasWingsEquipped = false;
+    this.hasSunglassesEquipped = false;
     this.wingFlapTimer = 0;
     this.wingAnimTime = 0;
     this.airJumpsLeft = 1; // 2段ジャンプ（羽装備時は5回）
@@ -133,6 +134,7 @@ class Player {
     this.bodyPivot.add(this.outlineMesh);
 
     this._createWings();
+    this._createSunglasses();
     this._createChargeAura();
 
     const shadowGeo = new THREE.CircleGeometry(this.radius * 0.95, 24);
@@ -175,6 +177,87 @@ class Player {
     rightWingOut.scale.set(1.08, 1.08, 1.28);
     this.rightWingPivot.add(rightWingOut);
     this.wingHolder.add(this.rightWingPivot);
+  }
+
+  _createSunglasses() {
+    this.sunglassesHolder = new THREE.Group();
+    this.sunglassesHolder.visible = false;
+    this.rollHolder.add(this.sunglassesHolder);
+
+    const frameMat = new THREE.MeshBasicMaterial({ color: 0x050507 });
+    const lensMat = new THREE.MeshBasicMaterial({
+      color: 0x020204,
+      transparent: true,
+      opacity: 0.98
+    });
+    const glareMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.22
+    });
+
+    const lensShape = new THREE.Shape();
+    const lw = 0.125;
+    const lh = 0.088;
+    const r = 0.032;
+    lensShape.moveTo(-lw + r, -lh);
+    lensShape.lineTo(lw - r, -lh);
+    lensShape.quadraticCurveTo(lw, -lh, lw, -lh + r);
+    lensShape.lineTo(lw, lh - r);
+    lensShape.quadraticCurveTo(lw, lh, lw - r, lh);
+    lensShape.lineTo(-lw + r, lh);
+    lensShape.quadraticCurveTo(-lw, lh, -lw, lh - r);
+    lensShape.lineTo(-lw, -lh + r);
+    lensShape.quadraticCurveTo(-lw, -lh, -lw + r, -lh);
+
+    const frameGeo = new THREE.ExtrudeGeometry(lensShape, {
+      depth: 0.03,
+      bevelEnabled: true,
+      bevelThickness: 0.015,
+      bevelSize: 0.018,
+      bevelSegments: 2,
+      curveSegments: 8
+    });
+    frameGeo.center();
+
+    const lensGeo = new THREE.PlaneGeometry(lw * 1.88, lh * 1.82);
+    const glareGeo = new THREE.PlaneGeometry(0.055, 0.022);
+
+    const buildLensSide = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.185, 0.105, 0.595);
+      pivot.rotation.y = side * 0.24;
+
+      const frame = new THREE.Mesh(frameGeo, frameMat);
+      pivot.add(frame);
+
+      const lens = new THREE.Mesh(lensGeo, lensMat);
+      lens.position.z = 0.032;
+      pivot.add(lens);
+
+      const glare = new THREE.Mesh(glareGeo, glareMat);
+      glare.position.set(-0.04, 0.032, 0.034);
+      glare.rotation.z = 0.55;
+      pivot.add(glare);
+
+      this.sunglassesHolder.add(pivot);
+    };
+
+    buildLensSide(-1);
+    buildLensSide(1);
+
+    // ブリッジ（鼻あて側の連結パーツ）
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.035), frameMat);
+    bridge.position.set(0, 0.132, 0.618);
+    this.sunglassesHolder.add(bridge);
+  }
+
+  setSunglassesEquipped(equipped) {
+    const next = !!equipped;
+    this.hasSunglassesEquipped = next;
+    if (this.sunglassesHolder) {
+      this.sunglassesHolder.visible = next;
+    }
   }
 
   _createChargeAura() {

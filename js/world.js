@@ -20,6 +20,8 @@ class SkyWorld {
     this.sessionCoins = [];
     this.bridgeCoins = [];
     this.collectedSessionCoins = new Set();
+    this.transparentCoins = [];
+    this.collectedTransparentCoins = new Set();
 
     this.puffGeo = new THREE.SphereGeometry(1, 20, 16);
     this.coinGeo = new THREE.OctahedronGeometry(0.55, 0);
@@ -33,8 +35,21 @@ class SkyWorld {
       yellow: new THREE.MeshToonMaterial({ color: 0xffe878 }),
       yellowShade: new THREE.MeshToonMaterial({ color: 0xfad45a }),
       island: new THREE.MeshToonMaterial({ color: 0xffffff }),
-      gold: new THREE.MeshToonMaterial({ color: 0xffd84d, emissive: 0x422d00 })
+      gold: new THREE.MeshToonMaterial({ color: 0xffd84d, emissive: 0x422d00 }),
+      transparentCoin: new THREE.MeshBasicMaterial({
+        color: 0xbef6ff,
+        transparent: true,
+        opacity: 0.88
+      })
     };
+
+    this.transparentGlowMat = new THREE.SpriteMaterial({
+      map: this._createTransparentGlowTexture(),
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
 
     this.rainbowMaterial = this._createRainbowMaterial();
     this.buildingBuilder = new CloudBuildingBuilder();
@@ -75,6 +90,7 @@ class SkyWorld {
     this.scene.add(leftCastleBridge.mesh);
     this.rainbowBridges.push(leftCastleBridge);
     this.bridgeIds.add('castle|fountain_left');
+    this._spawnBridgeTransparentCoins(leftCastleBridge);
 
     const rightCastleBridge = new RainbowBridge(
       'castle|fountain_right',
@@ -87,11 +103,12 @@ class SkyWorld {
     this.scene.add(rightCastleBridge.mesh);
     this.rainbowBridges.push(rightCastleBridge);
     this.bridgeIds.add('castle|fountain_right');
+    this._spawnBridgeTransparentCoins(rightCastleBridge);
 
-    // セッション1回限りの硬貨（噴水の水の上・お城の屋根・入道雲の最初の階段）を生成
+    // セッション1回限りの硬貨（噴水の水の上・お城の屋根・入道雲の最初の階段＋とうめいスカイ）を生成
     this._initSessionCoins();
 
-    // ワールドに1人だけのハートちゃんとスターくんとむらさきまいまいとピンクまいまいを生成
+    // ワールドに1人だけのハートちゃんとスターくんとむらさきまいまいとピンクまいまいととうめいまいまいを生成
     this.heartBuddy = new HeartBuddy(new THREE.Vector3(16, 5.5, -42));
     this.scene.add(this.heartBuddy.group);
 
@@ -114,6 +131,11 @@ class SkyWorld {
     this.scene.add(this.pinkBuddy.group);
     this.scene.add(this.pinkBuddy.dropShadow);
 
+    const transparentAnchor = this.castleIsland.getTransparentBuddyAnchor(0.6);
+    this.transparentBuddy = new TransparentMaimaiBuddy(transparentAnchor);
+    this.scene.add(this.transparentBuddy.group);
+    this.scene.add(this.transparentBuddy.dropShadow);
+
     // モブの天使（計10体：お城の島に1体＋周囲の雲に9体）
     this.angels = [];
     this.angels.push(
@@ -127,6 +149,22 @@ class SkyWorld {
     for (let i = 0; i < 9; i++) {
       this.angels.push(new AngelMob(this.scene, { homeType: 'cloud' }));
     }
+  }
+
+  _createTransparentGlowTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0.0, 'rgba(225, 255, 255, 0.95)');
+    grad.addColorStop(0.45, 'rgba(130, 236, 255, 0.45)');
+    grad.addColorStop(1.0, 'rgba(130, 236, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
   }
 
   _createCoinEntry(id, basePos, parentObj, kind, phase = 0) {
@@ -147,6 +185,41 @@ class SkyWorld {
     };
   }
 
+  _createTransparentCoinEntry(id, basePos, bridge = null, phase = 0) {
+    const group = new THREE.Group();
+    group.position.copy(basePos);
+
+    const mesh = new THREE.Mesh(this.coinGeo, this.materials.transparentCoin);
+    group.add(mesh);
+
+    const glow = new THREE.Sprite(this.transparentGlowMat);
+    glow.scale.set(2.0, 2.0, 1);
+    group.add(glow);
+
+    group.visible = false;
+    this.scene.add(group);
+
+    return {
+      id,
+      group,
+      mesh,
+      bridge,
+      basePos: basePos.clone(),
+      phase,
+      collecting: false,
+      collectAge: 0
+    };
+  }
+
+  _spawnBridgeTransparentCoins(bridge) {
+    if (!bridge || typeof bridge.getTransparentCoinSpots !== 'function') return;
+    const spots = bridge.getTransparentCoinSpots();
+    spots.forEach((sp, idx) => {
+      const entry = this._createTransparentCoinEntry(sp.id, sp.pos, bridge, idx * 0.65);
+      this.transparentCoins.push(entry);
+    });
+  }
+
   _initSessionCoins() {
     const spotGroups = [
       this.leftFountainCloud.getCoinSpots(),
@@ -160,6 +233,12 @@ class SkyWorld {
         const entry = this._createCoinEntry(sp.id, sp.pos, this.scene, 'session', idx * 0.7);
         this.sessionCoins.push(entry);
       });
+    });
+
+    const summitTransparentSpots = this.cumulonimbus.getTransparentCoinSpots();
+    summitTransparentSpots.forEach((sp, idx) => {
+      const entry = this._createTransparentCoinEntry(sp.id, sp.pos, null, idx * 0.75);
+      this.transparentCoins.push(entry);
     });
   }
 
@@ -185,6 +264,7 @@ class SkyWorld {
 
   resetSessionCoins() {
     this.collectedSessionCoins.clear();
+    this.collectedTransparentCoins.clear();
     for (const coin of this.sessionCoins) {
       coin.collecting = false;
       coin.collectAge = 0;
@@ -198,6 +278,13 @@ class SkyWorld {
       coin.mesh.scale.setScalar(1.0);
       coin.mesh.position.copy(coin.basePos);
       coin.mesh.visible = !coin.bridge || coin.bridge.mesh.visible;
+    }
+    for (const tcoin of this.transparentCoins) {
+      tcoin.collecting = false;
+      tcoin.collectAge = 0;
+      tcoin.group.scale.setScalar(1.0);
+      tcoin.group.position.copy(tcoin.basePos);
+      tcoin.group.visible = false;
     }
   }
 
@@ -300,6 +387,66 @@ class SkyWorld {
           this.collectedSessionCoins.add(coin.id);
         }
       );
+    }
+
+    return collectedCount;
+  }
+
+  updateTransparentFeatures(dt, playerPos, playerRadius, isSunglassesOn, canCollect) {
+    if (this.transparentBuddy) {
+      this.transparentBuddy.update(this.time, dt, playerPos, isSunglassesOn);
+    }
+
+    let collectedCount = 0;
+    const hitDist = playerRadius + 0.98;
+    const hitDistSq = hitDist * hitDist;
+
+    for (const tcoin of this.transparentCoins) {
+      if (tcoin.collecting) {
+        tcoin.collectAge += dt;
+        const t = tcoin.collectAge / 0.34;
+        if (t >= 1.0) {
+          tcoin.collecting = false;
+          tcoin.group.visible = false;
+          tcoin.group.scale.setScalar(1.0);
+          tcoin.group.position.copy(tcoin.basePos);
+        } else {
+          tcoin.group.visible = isSunglassesOn;
+          tcoin.group.position.y = tcoin.basePos.y + Math.sin(t * Math.PI * 0.5) * 1.45;
+          tcoin.mesh.rotation.y += dt * 16.0;
+          const sc = t < 0.25
+            ? THREE.MathUtils.lerp(1.0, 1.35, t / 0.25)
+            : THREE.MathUtils.lerp(1.35, 0.0, (t - 0.25) / 0.75);
+          tcoin.group.scale.setScalar(Math.max(0.001, sc));
+        }
+        continue;
+      }
+
+      const bridgeVisible = !tcoin.bridge || tcoin.bridge.mesh.visible;
+      const isAvailable = isSunglassesOn && bridgeVisible && !this.collectedTransparentCoins.has(tcoin.id);
+
+      if (!isAvailable) {
+        tcoin.group.visible = false;
+        continue;
+      }
+
+      tcoin.group.visible = true;
+      const bob = Math.sin(this.localCoinTime * 2.6 + tcoin.phase) * 0.14;
+      tcoin.group.position.y = tcoin.basePos.y + bob;
+      tcoin.mesh.rotation.y = this.localCoinTime * 2.2 + tcoin.phase;
+      tcoin.group.scale.setScalar(1.0);
+
+      if (canCollect && playerPos) {
+        const dx = playerPos.x - tcoin.basePos.x;
+        const dy = playerPos.y - (tcoin.basePos.y + bob);
+        const dz = playerPos.z - tcoin.basePos.z;
+        if (dx * dx + dy * dy + dz * dz <= hitDistSq) {
+          tcoin.collecting = true;
+          tcoin.collectAge = 0;
+          this.collectedTransparentCoins.add(tcoin.id);
+          collectedCount++;
+        }
+      }
     }
 
     return collectedCount;
@@ -612,6 +759,12 @@ class SkyWorld {
             this.bridgeCoins.splice(bi, 1);
           }
         }
+        for (let ti = this.transparentCoins.length - 1; ti >= 0; ti--) {
+          if (this.transparentCoins[ti].bridge === br) {
+            this.scene.remove(this.transparentCoins[ti].group);
+            this.transparentCoins.splice(ti, 1);
+          }
+        }
         this.scene.remove(br.mesh);
         br.dispose();
         this.bridgeIds.delete(br.id);
@@ -729,6 +882,7 @@ class SkyWorld {
       this.scene.add(bridge.mesh);
       this.rainbowBridges.push(bridge);
       this.bridgeIds.add(id);
+      this._spawnBridgeTransparentCoins(bridge);
     };
 
     const structureNearGroups = [];
@@ -806,6 +960,7 @@ class SkyWorld {
           if (st.id === 'cumulonimbus') {
             this._spawnCumulonimbusBridgeCoins(bridge);
           }
+          this._spawnBridgeTransparentCoins(bridge);
         }
       }
     }

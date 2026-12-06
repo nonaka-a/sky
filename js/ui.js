@@ -3,6 +3,7 @@ class UIManager {
     this.game = game;
 
     this.hud = document.getElementById('hud');
+    this.sunglassesOverlay = document.getElementById('sunglasses-overlay');
     this.titleScreen = document.getElementById('title-screen');
     this.joinModal = document.getElementById('join-modal');
     this.chatModal = document.getElementById('chat-modal');
@@ -18,6 +19,7 @@ class UIManager {
     this.dialogueAvatarPink = document.getElementById('dialogue-avatar-pink');
     this.dialogueAvatarAngel = document.getElementById('dialogue-avatar-angel');
     this.dialogueAvatarGiantRed = document.getElementById('dialogue-avatar-giant-red');
+    this.dialogueAvatarTransparent = document.getElementById('dialogue-avatar-transparent');
     this.dialogueChoices = document.getElementById('dialogue-choices');
     this.dialogueTapHint = document.getElementById('dialogue-tap-hint');
     this.btnDialogueYes = document.getElementById('btn-dialogue-yes');
@@ -68,6 +70,8 @@ class UIManager {
     this.skyCounterEl = document.getElementById('sky-counter');
     this.skyCountValueEl = document.getElementById('sky-count-value');
     this.btnWarpPartner = document.getElementById('btn-warp-partner');
+    this.btnSunglasses = document.getElementById('btn-sunglasses');
+    this.sunglassesBtnLabel = document.getElementById('sunglasses-btn-label');
     this.btnWings = document.getElementById('btn-wings');
     this.wingsBtnLabel = document.getElementById('wings-btn-label');
     this.btnChat = document.getElementById('btn-chat');
@@ -81,6 +85,8 @@ class UIManager {
     this.btnBuyGummy = document.getElementById('btn-buy-gummy');
     this.shopItemSeedCard = document.getElementById('shop-item-seed');
     this.btnBuySeed = document.getElementById('btn-buy-seed');
+    this.shopItemSunglassesCard = document.getElementById('shop-item-sunglasses');
+    this.btnBuySunglasses = document.getElementById('btn-buy-sunglasses');
 
     this.localBubble = document.getElementById('local-chat-bubble');
     this.localBubbleText = document.getElementById('local-chat-bubble-text');
@@ -113,10 +119,11 @@ class UIManager {
   _bindEvents() {
     const game = this.game;
     const stopProp = (el) => {
-      el.addEventListener('pointerdown', (e) => e.stopPropagation());
+      if (el) el.addEventListener('pointerdown', (e) => e.stopPropagation());
     };
     stopProp(document.getElementById('btn-settings'));
     stopProp(this.btnWarpPartner);
+    stopProp(this.btnSunglasses);
     stopProp(this.btnWings);
     stopProp(this.btnChat);
     stopProp(this.btnChatClear);
@@ -363,6 +370,14 @@ class UIManager {
       game.warpToPartner();
     });
 
+    if (this.btnSunglasses) {
+      this.btnSunglasses.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (!game.isPlaying || game.isPaused || game.isAreaTransitioning) return;
+        game.toggleSunglassesEquipped();
+      });
+    }
+
     this.btnWings.addEventListener('click', (e) => {
       e.currentTarget.blur();
       if (!game.isPlaying || game.isPaused || game.isAreaTransitioning) return;
@@ -385,6 +400,13 @@ class UIManager {
       this.btnBuySeed.addEventListener('click', (e) => {
         e.currentTarget.blur();
         game.buyMagicSeed();
+      });
+    }
+
+    if (this.btnBuySunglasses) {
+      this.btnBuySunglasses.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.buyTransparentSunglasses();
       });
     }
 
@@ -679,6 +701,7 @@ class UIManager {
     const owned = !!game.ownedItems.angel_wings;
     const gummyOwned = !!game.ownedItems.superball_gummy;
     const seedOwned = !!game.ownedItems.magic_seed;
+    const sunglassesOwned = !!game.ownedItems.transparent_sunglasses;
     if (this.shopSkyBalanceEl) {
       this.shopSkyBalanceEl.textContent = String(game.skyCount);
     }
@@ -712,6 +735,16 @@ class UIManager {
         span.textContent = seedOwned ? 'かったよ' : '200 スカイ';
       }
     }
+    if (this.shopItemSunglassesCard) {
+      this.shopItemSunglassesCard.classList.toggle('owned', sunglassesOwned);
+    }
+    if (this.btnBuySunglasses) {
+      this.btnBuySunglasses.disabled = sunglassesOwned;
+      const span = this.btnBuySunglasses.querySelector('span');
+      if (span) {
+        span.textContent = sunglassesOwned ? 'かったよ' : '250 スカイ';
+      }
+    }
   }
 
   updateWingsButton(visible, equipped) {
@@ -720,6 +753,22 @@ class UIManager {
     this.btnWings.classList.toggle('equipped', !!equipped);
     if (this.wingsBtnLabel) {
       this.wingsBtnLabel.textContent = equipped ? 'はずす' : 'とぶ';
+    }
+  }
+
+  updateSunglassesButton(visible, equipped, hasWingsVisible) {
+    if (!this.btnSunglasses) return;
+    this.btnSunglasses.classList.toggle('hidden', !visible);
+    this.btnSunglasses.classList.toggle('equipped', !!equipped);
+    this.btnSunglasses.classList.toggle('solo-pos', !hasWingsVisible);
+    if (this.sunglassesBtnLabel) {
+      this.sunglassesBtnLabel.textContent = equipped ? 'はずす' : 'かける';
+    }
+  }
+
+  setSunglassesOverlay(active) {
+    if (this.sunglassesOverlay) {
+      this.sunglassesOverlay.classList.toggle('hidden', !active);
     }
   }
 
@@ -790,11 +839,13 @@ class UIManager {
     const isPink = speaker === 'pink';
     const isAngel = speaker === 'angel';
     const isGiantRed = speaker === 'giant_red';
+    const isTransparent = speaker === 'transparent';
     this.dialogueBox.classList.toggle('star', isStar);
     this.dialogueBox.classList.toggle('purple', isPurple);
     this.dialogueBox.classList.toggle('pink', isPink);
     this.dialogueBox.classList.toggle('angel', isAngel);
     this.dialogueBox.classList.toggle('giantRed', isGiantRed);
+    this.dialogueBox.classList.toggle('transparent', isTransparent);
     this.dialogueBox.classList.toggle('clickable', !!clickable);
     this._isDialogueClickable = !!clickable;
 
@@ -806,15 +857,20 @@ class UIManager {
               ? 'ピンクまいまい'
               : (isAngel
                   ? 'おみせの天使'
-                  : (isGiantRed ? 'デカあかまいまい' : 'ハートちゃん'))));
+                  : (isGiantRed
+                      ? 'デカあかまいまい'
+                      : (isTransparent ? 'とうめいまいまい' : 'ハートちゃん')))));
 
-    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel || isGiantRed);
+    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel || isGiantRed || isTransparent);
     this.dialogueAvatarStar.classList.toggle('hidden', !isStar);
     this.dialogueAvatarPurple.classList.toggle('hidden', !isPurple);
     this.dialogueAvatarPink.classList.toggle('hidden', !isPink);
     this.dialogueAvatarAngel.classList.toggle('hidden', !isAngel);
     if (this.dialogueAvatarGiantRed) {
       this.dialogueAvatarGiantRed.classList.toggle('hidden', !isGiantRed);
+    }
+    if (this.dialogueAvatarTransparent) {
+      this.dialogueAvatarTransparent.classList.toggle('hidden', !isTransparent);
     }
 
     this.dialogueText.textContent = message;
@@ -1112,6 +1168,7 @@ class UIManager {
     this.chatModal.classList.add('hidden');
     this.shopModal.classList.add('hidden');
     this.settingsModal.classList.add('hidden');
+    this.setSunglassesOverlay(false);
     this.hideSliderTimer();
     this.hideFlyHud();
     this.hideFlyResult();
@@ -1146,6 +1203,7 @@ class UIManager {
     this.chatModal.classList.add('hidden');
     this.shopModal.classList.add('hidden');
     this.settingsModal.classList.add('hidden');
+    this.setSunglassesOverlay(false);
     this.hideSliderTimer();
     this.hideFlyHud();
     this.hideFlyResult();
@@ -1154,6 +1212,7 @@ class UIManager {
     this.hud.classList.add('hidden');
     this.roomBadge.classList.add('hidden');
     this.btnWarpPartner.classList.add('hidden');
+    if (this.btnSunglasses) this.btnSunglasses.classList.add('hidden');
     this.btnWings.classList.add('hidden');
     this.btnChatClear.classList.add('hidden');
     this.toastBanner.classList.add('hidden');

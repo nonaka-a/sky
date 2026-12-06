@@ -189,6 +189,27 @@ class RainbowBridge {
     return null;
   }
 
+  getTransparentCoinSpots() {
+    const isCumulonimbusBridge = this.id.endsWith('|cumulonimbus');
+    let sList;
+    if (isCumulonimbusBridge) {
+      sList = [0.12, 0.35, 0.61, 0.86];
+    } else if (this.lenXZ < 12) {
+      sList = [0.25, 0.5, 0.75];
+    } else {
+      sList = [0.2, 0.4, 0.6, 0.8];
+    }
+
+    return sList.map((s, idx) => ({
+      id: `bridge_tcoin_${this.id}_${idx}`,
+      pos: new THREE.Vector3(
+        this.p0.x + this.dirX * (s * this.lenXZ),
+        this.getSurfaceY(s) + 0.92,
+        this.p0.z + this.dirZ * (s * this.lenXZ)
+      )
+    }));
+  }
+
   dispose() {
     this.mesh.geometry.dispose();
   }

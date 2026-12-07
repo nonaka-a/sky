@@ -11,7 +11,8 @@ class SoundManager {
       mini_flyContest: { url: 'sounds/mini_fly_BGM.mp3', volume: 0.42 },
       mini_pinball: { url: 'sounds/BGM_pinball.mp3', volume: 0.42 },
       giant_island: { url: 'sounds/BGM_giant.mp3', volume: 0.42 },
-      mini_giantRace: { url: 'sounds/BGM_giantRace.mp3', volume: 0.42 }
+      mini_giantRace: { url: 'sounds/BGM_giantRace.mp3', volume: 0.42 },
+      mini_hideSeek: { url: 'sounds/BGM_kakurenbo.mp3', volume: 0.42 }
     };
     this.bgmBuffers = {};
     this.bgmLoadPromises = {};
@@ -25,6 +26,7 @@ class SoundManager {
     this.pinballBgmAudio = null;
     this.giantBgmAudio = null;
     this.giantRaceBgmAudio = null;
+    this.hideSeekBgmAudio = null;
     this.fireworkFiles = [
       'sounds/firework.mp3',
       'sounds/firework_s.mp3',
@@ -86,6 +88,15 @@ class SoundManager {
     return this.giantRaceBgmAudio;
   }
 
+  _ensureHideSeekBgm() {
+    if (!this.hideSeekBgmAudio && typeof Audio !== 'undefined') {
+      this.hideSeekBgmAudio = new Audio('sounds/BGM_kakurenbo.mp3');
+      this.hideSeekBgmAudio.loop = true;
+      this.hideSeekBgmAudio.volume = 0.42;
+    }
+    return this.hideSeekBgmAudio;
+  }
+
   _loadBgmBuffer(mode) {
     if (this.bgmBuffers[mode]) {
       return Promise.resolve(this.bgmBuffers[mode]);
@@ -132,6 +143,7 @@ class SoundManager {
     this._loadBgmBuffer('mini_pinball');
     this._loadBgmBuffer('giant_island');
     this._loadBgmBuffer('mini_giantRace');
+    this._loadBgmBuffer('mini_hideSeek');
   }
 
   _stopCurrentWebAudioBgm() {
@@ -219,6 +231,14 @@ class SoundManager {
       }
       return;
     }
+    if (mode === 'mini_hideSeek') {
+      const audio = this._ensureHideSeekBgm();
+      if (audio) {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+      }
+      return;
+    }
     const defaultAudio = this._ensureDefaultBgm();
     if (defaultAudio && defaultAudio.paused) {
       defaultAudio.play().catch(() => {});
@@ -237,7 +257,9 @@ class SoundManager {
               ? 'giant_island'
               : mode === 'mini_giantRace'
                 ? 'mini_giantRace'
-                : 'default';
+                : mode === 'mini_hideSeek'
+                  ? 'mini_hideSeek'
+                  : 'default';
     if (this.bgmMode === nextMode) return;
     this.bgmMode = nextMode;
     if (this.isPlayingBgm && this.enabled) {
@@ -564,6 +586,20 @@ class SoundManager {
     this.playTone(1567.98, 1567.98, 0.24, 'triangle', 0.1, 0.14);
   }
 
+  playHideSeekFound() {
+    this.init();
+    this.playTone(659.25, 659.25, 0.08, 'triangle', 0.14, 0);
+    this.playTone(880.0, 880.0, 0.08, 'triangle', 0.14, 0.07);
+    this.playTone(1174.66, 1174.66, 0.1, 'sine', 0.14, 0.14);
+    this.playTone(1567.98, 1567.98, 0.26, 'sine', 0.15, 0.21);
+  }
+
+  playHideSeekHint() {
+    this.init();
+    this.playTone(783.99, 987.77, 0.14, 'sine', 0.1, 0);
+    this.playTone(1046.5, 1318.51, 0.18, 'sine', 0.09, 0.11);
+  }
+
   startBgm() {
     if (!this.enabled) return;
     this.init();
@@ -626,6 +662,10 @@ class SoundManager {
     if (this.giantRaceBgmAudio) {
       this.giantRaceBgmAudio.pause();
       this.giantRaceBgmAudio.currentTime = 0;
+    }
+    if (this.hideSeekBgmAudio) {
+      this.hideSeekBgmAudio.pause();
+      this.hideSeekBgmAudio.currentTime = 0;
     }
   }
 }

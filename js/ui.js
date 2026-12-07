@@ -54,6 +54,17 @@ class UIManager {
     this.btnPinballBack = document.getElementById('btn-pinball-back');
     this.btnPinballRetry = document.getElementById('btn-pinball-retry');
 
+    this.hideseekHudEl = document.getElementById('hideseek-hud');
+    this.hideseekTimeValueEl = document.getElementById('hideseek-time-value');
+    this.hideseekCountValueEl = document.getElementById('hideseek-count-value');
+    this.hideseekGaugeWrapEl = document.getElementById('hideseek-gauge-wrap');
+    this.hideseekGaugeFillEl = document.getElementById('hideseek-gauge-fill');
+    this.hideseekResultEl = document.getElementById('hideseek-result');
+    this.hideseekResultBadgeEl = document.getElementById('hideseek-result-badge');
+    this.hideseekResultValueEl = document.getElementById('hideseek-result-value');
+    this.btnHideSeekBack = document.getElementById('btn-hideseek-back');
+    this.btnHideSeekRetry = document.getElementById('btn-hideseek-retry');
+
     this.raceHudEl = document.getElementById('race-hud');
     this.raceRankValueEl = document.getElementById('race-rank-value');
     this.raceCenterBannerEl = document.getElementById('race-center-banner');
@@ -92,6 +103,8 @@ class UIManager {
     this.localBubbleText = document.getElementById('local-chat-bubble-text');
     this.remoteBubble = document.getElementById('remote-chat-bubble');
     this.remoteBubbleText = document.getElementById('remote-chat-bubble-text');
+    this.hideSeekMaimaiBubble = document.getElementById('hideseek-maimai-bubble');
+    this.hideSeekMaimaiBubbleText = document.getElementById('hideseek-maimai-bubble-text');
     this.portalInfoBubble = document.getElementById('portal-info-bubble');
     this.portalInfoTitleEl = this.portalInfoBubble ? this.portalInfoBubble.querySelector('.portal-info-title') : null;
     this.portalInfoDescEl = this.portalInfoBubble ? this.portalInfoBubble.querySelector('.portal-info-desc') : null;
@@ -134,6 +147,8 @@ class UIManager {
     if (this.btnFlipperRight) stopProp(this.btnFlipperRight);
     if (this.btnPinballBack) stopProp(this.btnPinballBack);
     if (this.btnPinballRetry) stopProp(this.btnPinballRetry);
+    if (this.btnHideSeekBack) stopProp(this.btnHideSeekBack);
+    if (this.btnHideSeekRetry) stopProp(this.btnHideSeekRetry);
     if (this.btnRaceQuit) {
       stopProp(this.btnRaceQuit);
       this.btnRaceQuit.addEventListener('click', (e) => {
@@ -235,6 +250,20 @@ class UIManager {
         e.currentTarget.blur();
         game.sound.playClick();
         game.retryPinball();
+      });
+    }
+    if (this.btnHideSeekBack) {
+      this.btnHideSeekBack.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.returnToCastleFromHideSeek();
+      });
+    }
+    if (this.btnHideSeekRetry) {
+      this.btnHideSeekRetry.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.retryHideSeek();
       });
     }
 
@@ -489,6 +518,12 @@ class UIManager {
         name: 'ピンボールパニック',
         hasRecord: () => !!(game.miniPinball && game.miniPinball.bestScores.length > 0),
         clear: () => game.miniPinball && game.miniPinball.clearBestScores()
+      },
+      {
+        id: 'hideSeek',
+        name: 'とうめいかくれんぼ',
+        hasRecord: () => !!(game.miniHideSeek && game.miniHideSeek.bestCounts.length > 0),
+        clear: () => game.miniHideSeek && game.miniHideSeek.clearBestCounts()
       }
     ];
 
@@ -1037,6 +1072,47 @@ class UIManager {
     this.setRaceControlsMode(false, true, false);
   }
 
+  updateHideSeekUI(timeLeft, foundCount, gaugeRatio, sunglassesOn) {
+    if (this.hideseekHudEl) {
+      this.hideseekHudEl.classList.remove('hidden');
+    }
+    if (this.hideseekTimeValueEl) {
+      const sec = Math.ceil(Math.max(0, timeLeft));
+      this.hideseekTimeValueEl.textContent = `${sec}s`;
+      this.hideseekTimeValueEl.classList.toggle('urgent', sec <= 10 && timeLeft > 0);
+    }
+    if (this.hideseekCountValueEl) {
+      this.hideseekCountValueEl.textContent = `${foundCount}人`;
+    }
+    const clamped = THREE.MathUtils.clamp(gaugeRatio, 0, 1);
+    if (this.hideseekGaugeFillEl) {
+      const fillH = 13 * clamped;
+      this.hideseekGaugeFillEl.setAttribute('y', (18 - fillH).toFixed(2));
+      this.hideseekGaugeFillEl.setAttribute('height', fillH.toFixed(2));
+    }
+    if (this.hideseekGaugeWrapEl) {
+      this.hideseekGaugeWrapEl.classList.toggle('active', !!sunglassesOn);
+      this.hideseekGaugeWrapEl.classList.toggle('low', clamped < 0.25);
+    }
+  }
+
+  showHideSeekResult(foundCount, isNewRecord) {
+    if (this.hideseekResultEl) this.hideseekResultEl.classList.remove('hidden');
+    if (this.hideseekResultValueEl) {
+      this.hideseekResultValueEl.textContent = `${foundCount}人 みつけた！`;
+    }
+    if (this.hideseekResultBadgeEl) {
+      this.hideseekResultBadgeEl.classList.toggle('hidden', !isNewRecord);
+    }
+  }
+
+  hideHideSeekUI() {
+    if (this.hideseekHudEl) this.hideseekHudEl.classList.add('hidden');
+    if (this.hideseekResultEl) this.hideseekResultEl.classList.add('hidden');
+    if (this.hideseekResultBadgeEl) this.hideseekResultBadgeEl.classList.add('hidden');
+    if (this.hideSeekMaimaiBubble) this.hideSeekMaimaiBubble.classList.add('hidden');
+  }
+
   updatePinballUI(scoreText, combo, mult, isNight, runState, chargeRatio, weather = null, weatherTimeLeft = 0) {
     if (this.pinballHudEl) {
       this.pinballHudEl.classList.remove('hidden');
@@ -1174,6 +1250,7 @@ class UIManager {
     this.hideFlyResult();
     this.hidePinballUI();
     this.hideRaceUI();
+    this.hideHideSeekUI();
     this.hud.classList.remove('hidden');
     this.hideDialogue();
 
@@ -1209,6 +1286,7 @@ class UIManager {
     this.hideFlyResult();
     this.hidePinballUI();
     this.hideRaceUI();
+    this.hideHideSeekUI();
     this.hud.classList.add('hidden');
     this.roomBadge.classList.add('hidden');
     this.btnWarpPartner.classList.add('hidden');
@@ -1256,7 +1334,47 @@ class UIManager {
     } else {
       this.remoteBubble.classList.add('hidden');
     }
+    this._updateHideSeekMaimaiBubble();
     this._updatePortalInfoBubble();
+  }
+
+  _updateHideSeekMaimaiBubble() {
+    if (!this.hideSeekMaimaiBubble || !this.hideSeekMaimaiBubbleText) return;
+    const game = this.game;
+    if (!game.isPlaying || game.currentArea !== 'mini_hideSeek' || !game.miniHideSeek) {
+      this.hideSeekMaimaiBubble.classList.add('hidden');
+      return;
+    }
+    const info = game.miniHideSeek.getMaimaiBubbleInfo();
+    if (!info.visible || !info.position) {
+      this.hideSeekMaimaiBubble.classList.add('hidden');
+      return;
+    }
+
+    const camera = game.camera;
+    this._tmpBubblePos.copy(info.position);
+    const dist = camera.position.distanceTo(this._tmpBubblePos);
+    if (dist > 110) {
+      this.hideSeekMaimaiBubble.classList.add('hidden');
+      return;
+    }
+
+    this._tmpBubblePos.applyMatrix4(camera.matrixWorldInverse);
+    if (this._tmpBubblePos.z >= -0.2) {
+      this.hideSeekMaimaiBubble.classList.add('hidden');
+      return;
+    }
+
+    this._tmpBubblePos.applyMatrix4(camera.projectionMatrix);
+    const sx = (this._tmpBubblePos.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-this._tmpBubblePos.y * 0.5 + 0.5) * window.innerHeight;
+    const scale = THREE.MathUtils.clamp(10.5 / Math.max(4, dist), 0.72, 1.12);
+
+    if (this.hideSeekMaimaiBubbleText.textContent !== info.text) {
+      this.hideSeekMaimaiBubbleText.textContent = info.text;
+    }
+    this.hideSeekMaimaiBubble.classList.remove('hidden');
+    this.hideSeekMaimaiBubble.style.transform = `translate3d(${sx + 16 * scale}px, ${sy - 10 * scale}px, 0) translate(0, -100%) scale(${scale})`;
   }
 
   _updatePortalInfoBubble() {
@@ -1272,9 +1390,12 @@ class UIManager {
     const fz = game.castleInterior.flyPortalZ;
     const px = game.castleInterior.pinballPortalX;
     const ppz = game.castleInterior.pinballPortalZ;
+    const hx = game.castleInterior.hideSeekPortalX;
+    const hz = game.castleInterior.hideSeekPortalZ;
     const distSlider = Math.hypot(game.player.position.x, game.player.position.z - pz);
     const distFly = Math.hypot(game.player.position.x - fx, game.player.position.z - fz);
     const distPinball = Math.hypot(game.player.position.x - px, game.player.position.z - ppz);
+    const distHideSeek = Math.hypot(game.player.position.x - hx, game.player.position.z - hz);
 
     let nearest = 'slider';
     let minDist = distSlider;
@@ -1285,6 +1406,10 @@ class UIManager {
     if (distPinball < minDist) {
       nearest = 'pinball';
       minDist = distPinball;
+    }
+    if (distHideSeek < minDist) {
+      nearest = 'hideSeek';
+      minDist = distHideSeek;
     }
 
     if (minDist > 6.8) {
@@ -1299,6 +1424,9 @@ class UIManager {
       } else if (nearest === 'pinball') {
         this.portalInfoTitleEl.textContent = 'ピンボールパニック';
         this.portalInfoDescEl.innerHTML = 'スーパーボールグミでだいジャンプ！<br>フリッパーで高とくてんをめざそう！';
+      } else if (nearest === 'hideSeek') {
+        this.portalInfoTitleEl.textContent = 'とうめいかくれんぼ';
+        this.portalInfoDescEl.innerHTML = 'サングラスでとうめいまいまいをさがそう！<br>60びょうで何人みつけられるかな？';
       } else {
         this.portalInfoTitleEl.textContent = 'スカイスライダー';
         this.portalInfoDescEl.innerHTML = 'まえ：かそく ／ さゆう：ラインとり<br>ジャンプ：おじゃま雲をよけよう！';
@@ -1309,6 +1437,8 @@ class UIManager {
       this._tmpBubblePos.set(fx, 3.85, fz);
     } else if (nearest === 'pinball') {
       this._tmpBubblePos.set(px, 3.85, ppz);
+    } else if (nearest === 'hideSeek') {
+      this._tmpBubblePos.set(hx, 3.85, hz);
     } else {
       this._tmpBubblePos.set(0, 3.85, pz);
     }

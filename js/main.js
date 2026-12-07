@@ -119,6 +119,7 @@ class MaimaiGame {
     this.miniFlyContest = new MiniFlyContest();
     this.miniPinball = new MiniPinball();
     this.miniGiantRace = new MiniGiantRace();
+    this.miniHideSeek = new MiniHideSeek();
     this.player = new Player(this.scene, { colorTheme: 'red' });
     this.controls = new ControlsManager();
     this.physics = new PhysicsSystem();
@@ -228,12 +229,18 @@ class MaimaiGame {
     const inFly = this.currentArea === 'mini_flyContest';
     const inPinball = this.currentArea === 'mini_pinball';
     const inRace = this.currentArea === 'mini_giantRace';
+    const inHideSeek = this.currentArea === 'mini_hideSeek';
 
     const canUseWings = !!this.ownedItems.angel_wings && !inSlider && !inFly && !inPinball;
     const equipped = inFly ? !!this.ownedItems.angel_wings : (canUseWings && this.wingsDesired);
 
-    const canUseSunglasses = !!this.ownedItems.transparent_sunglasses && !inSlider && !inFly && !inPinball && !inRace;
-    const sunglassesEquipped = canUseSunglasses && this.sunglassesDesired;
+    const inHideSeekPlaying = inHideSeek && !!(this.miniHideSeek && this.miniHideSeek.runState === 'playing');
+    const canUseSunglasses = inHideSeek
+      ? (!!this.ownedItems.transparent_sunglasses && inHideSeekPlaying)
+      : (!!this.ownedItems.transparent_sunglasses && !inSlider && !inFly && !inPinball && !inRace);
+    const sunglassesEquipped = inHideSeek
+      ? (canUseSunglasses && !!(this.miniHideSeek && this.miniHideSeek.sunglassesOn))
+      : (canUseSunglasses && this.sunglassesDesired);
 
     if (this.player) {
       this.player.setWingsEquipped(equipped);
@@ -267,6 +274,12 @@ class MaimaiGame {
       this.currentArea === 'mini_pinball' ||
       this.currentArea === 'mini_giantRace'
     ) return;
+    if (this.currentArea === 'mini_hideSeek') {
+      if (this.miniHideSeek && this.miniHideSeek.toggleSunglasses(this.sound)) {
+        this._syncWingsButtonAndEquip();
+      }
+      return;
+    }
     this.sunglassesDesired = !this.sunglassesDesired;
     this._syncWingsButtonAndEquip();
     this.sound.playSunglassesToggle(this.sunglassesDesired);
@@ -837,7 +850,9 @@ class MaimaiGame {
       this.currentArea !== 'mini_pinball' &&
       this.remoteArea !== 'mini_pinball' &&
       this.currentArea !== 'mini_giantRace' &&
-      this.remoteArea !== 'mini_giantRace';
+      this.remoteArea !== 'mini_giantRace' &&
+      this.currentArea !== 'mini_hideSeek' &&
+      this.remoteArea !== 'mini_hideSeek';
     this.ui.updateWarpPartnerVisibility(canWarp);
   }
 
@@ -848,6 +863,7 @@ class MaimaiGame {
     if (this.currentArea === 'mini_flyContest') return this.miniFlyContest.scene;
     if (this.currentArea === 'mini_pinball') return this.miniPinball.scene;
     if (this.currentArea === 'mini_giantRace') return this.miniGiantRace.scene;
+    if (this.currentArea === 'mini_hideSeek') return this.miniHideSeek.scene;
     return this.scene;
   }
 
@@ -1750,6 +1766,108 @@ class MaimaiGame {
     }, 240);
   }
 
+  _enterMiniHideSeek() {
+    if (this.isAreaTransitioning || this.currentArea === 'mini_hideSeek') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.ui.hideDialogue();
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this.currentArea = 'mini_hideSeek';
+      this.sound.setBgmMode('mini_hideSeek');
+      this.player.setScene(this.miniHideSeek.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.miniHideSeek.scene);
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      this.controls.reset();
+      this.miniHideSeek.startNewRun(this.player);
+      this._syncWingsButtonAndEquip();
+
+      this.ui.hideHideSeekUI();
+      this.ui.updateHideSeekUI(60, 0, 1.0, false);
+      this.ui.showRaceCenterBanner('3', 'count', '');
+
+      this.camLookTarget.set(this.player.position.x, this.player.position.y + 0.9, this.player.position.z);
+      this.miniHideSeek.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 220);
+  }
+
+  retryHideSeek() {
+    if (this.isAreaTransitioning || this.currentArea !== 'mini_hideSeek') return;
+    this.isAreaTransitioning = true;
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+
+    setTimeout(() => {
+      this.controls.reset();
+      this.miniHideSeek.startNewRun(this.player);
+      this._syncWingsButtonAndEquip();
+      this.ui.hideHideSeekUI();
+      this.ui.updateHideSeekUI(60, 0, 1.0, false);
+      this.ui.showRaceCenterBanner('3', 'count', '');
+      this.camLookTarget.set(this.player.position.x, this.player.position.y + 0.9, this.player.position.z);
+      this.miniHideSeek.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 180);
+  }
+
+  returnToCastleFromHideSeek() {
+    if (this.isAreaTransitioning || this.currentArea === 'castle') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this.currentArea = 'castle';
+      this.sound.setBgmMode('default');
+      this.controls.reset();
+      this.ui.hideHideSeekUI();
+      this.ui.hideRaceCenterBanner();
+      this.player.setScene(this.castleInterior.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.castleInterior.scene);
+      }
+
+      this._syncWingsButtonAndEquip();
+      const hx = this.castleInterior.hideSeekPortalX;
+      const hz = this.castleInterior.hideSeekPortalZ;
+      const hLen = Math.hypot(hx, hz) || 1;
+      const spawnDist = Math.max(2.0, hLen - 3.4);
+      const spawnPos = new THREE.Vector3((hx / hLen) * spawnDist, 4.8, (hz / hLen) * spawnDist);
+      const faceYaw = Math.atan2(-hx, -hz);
+      this.player.facingYaw = faceYaw;
+      this.player.resetTo(spawnPos);
+      this.camYaw = faceYaw;
+      this.camPitch = 0.24;
+      this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
+      this._updateCamera(1.0);
+      this.castleInterior.updateFloorVisibility(this.camera.position, this.camLookTarget);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 240);
+  }
+
   warpToPartner() {
     if (
       !this.remotePlayer ||
@@ -1761,7 +1879,9 @@ class MaimaiGame {
       this.currentArea === 'mini_pinball' ||
       this.remoteArea === 'mini_pinball' ||
       this.currentArea === 'mini_giantRace' ||
-      this.remoteArea === 'mini_giantRace'
+      this.remoteArea === 'mini_giantRace' ||
+      this.currentArea === 'mini_hideSeek' ||
+      this.remoteArea === 'mini_hideSeek'
     ) return;
     this.ui.setRespawnFlash(true);
     this._ridingGiantMaimai = null;
@@ -1987,6 +2107,9 @@ class MaimaiGame {
     }
     if (this.currentArea === 'mini_giantRace') {
       return this.miniGiantRace.getShadowGroundInfo(px, py, pz);
+    }
+    if (this.currentArea === 'mini_hideSeek') {
+      return this.miniHideSeek.getShadowGroundInfo(px, py, pz);
     }
     return this.world.getShadowGroundInfo(px, py, pz);
   }
@@ -2273,6 +2396,62 @@ class MaimaiGame {
       }
 
       this.miniPinball.updateCamera(this.camera, this.camLookTarget, this.player, dt);
+
+      this._syncNetwork(dt);
+      this.ui.updateChatBubbles();
+      return;
+    }
+
+    // ミニゲーム「とうめいかくれんぼ」専用更新ループ
+    if (this.currentArea === 'mini_hideSeek') {
+      const camD = this.controls.consumeCameraDelta();
+      this.miniHideSeek.camYaw -= camD.x * 0.0055;
+      this.miniHideSeek.camPitch = THREE.MathUtils.clamp(
+        this.miniHideSeek.camPitch + camD.y * 0.0045,
+        -0.55,
+        1.15
+      );
+
+      if (this.remotePlayer) {
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      const prevRunState = this.miniHideSeek.runState;
+      const res = this.miniHideSeek.update(
+        dt,
+        this.player,
+        this.controls,
+        this.physics,
+        this.sound
+      );
+
+      if (prevRunState !== res.runState || res.autoSunglassesOff || res.justFinished) {
+        this._syncWingsButtonAndEquip();
+      }
+
+      if (res.runState === 'countdown') {
+        this.ui.showRaceCenterBanner(res.countdownText, 'count', '');
+      } else if (res.runState === 'playing' && res.countdownText) {
+        this.ui.showRaceCenterBanner(res.countdownText, 'start', '');
+      } else {
+        this.ui.hideRaceCenterBanner();
+      }
+
+      this.ui.updateHideSeekUI(res.timeLeft, res.foundCount, res.gaugeRatio, res.sunglassesOn);
+
+      if (res.fellOut) {
+        this.ui.setRespawnFlash(true);
+        setTimeout(() => {
+          this.ui.setRespawnFlash(false);
+        }, 180);
+      }
+
+      if (res.justFinished) {
+        this.ui.showHideSeekResult(res.foundCount, res.isNewRecord);
+      }
+
+      this.miniHideSeek.updateCamera(this.camera, this.camLookTarget, this.player, dt);
 
       this._syncNetwork(dt);
       this.ui.updateChatBubbles();
@@ -2938,6 +3117,18 @@ class MaimaiGame {
           this.ui.showToast('「スーパーボールグミ」をショップでかうとあそべるよ！', 2.8);
         } else {
           this._enterMiniPinball();
+        }
+      } else if (
+        !this.isAreaTransitioning &&
+        this.areaPortalCooldown <= 0 &&
+        this.castleInterior.isPlayerInHideSeekPortal(this.player.position)
+      ) {
+        if (!this.ownedItems.transparent_sunglasses) {
+          this.areaPortalCooldown = 1.6;
+          this.sound.playClick();
+          this.ui.showToast('「とうめいサングラス」をショップでかうとあそべるよ！', 2.8);
+        } else {
+          this._enterMiniHideSeek();
         }
       }
     } else if (this.currentArea === 'sky' && !this.isAreaTransitioning && this.areaPortalCooldown <= 0) {

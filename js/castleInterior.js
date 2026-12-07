@@ -10,6 +10,8 @@ class CastleInterior {
     this.flyPortalZ = -10.0;
     this.pinballPortalX = -5.8;
     this.pinballPortalZ = -10.0;
+    this.hideSeekPortalX = -10.2;
+    this.hideSeekPortalZ = -5.6;
     this.openAmount = 0;
     this.doorOpenAngle = Math.PI * 0.58;
     this.isFloorHidden = false;
@@ -25,6 +27,7 @@ class CastleInterior {
     this._createWarpPortal();
     this._createFlyWarpPortal();
     this._createPinballWarpPortal();
+    this._createHideSeekWarpPortal();
     this._createTransparentCoins();
   }
 
@@ -853,6 +856,108 @@ class CastleInterior {
     return Math.hypot(dx, dz) < 1.38 && pos.y >= 0 && pos.y < 3.4;
   }
 
+  _createHideSeekWarpPortal() {
+    // 昼空側・一番左（x = -10.2, z = -5.6）に浮くとうめい＆水色サングラスのワープポータル
+    const portalCanvas = document.createElement('canvas');
+    portalCanvas.width = 256;
+    portalCanvas.height = 256;
+    const ctx = portalCanvas.getContext('2d');
+
+    const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 124);
+    grad.addColorStop(0.0, 'rgba(240, 255, 255, 0.98)');
+    grad.addColorStop(0.34, 'rgba(170, 246, 255, 0.90)');
+    grad.addColorStop(0.68, 'rgba(72, 212, 248, 0.78)');
+    grad.addColorStop(0.92, 'rgba(120, 190, 255, 0.44)');
+    grad.addColorStop(1.0, 'rgba(120, 190, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 3; i++) {
+      const a0 = (i / 3) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(128, 128, 52 + i * 16, a0, a0 + Math.PI * 0.9);
+      ctx.stroke();
+    }
+
+    const portalTex = new THREE.CanvasTexture(portalCanvas);
+    portalTex.encoding = THREE.sRGBEncoding;
+
+    this.hideSeekPortalGroup = new THREE.Group();
+    this.hideSeekPortalGroup.position.set(this.hideSeekPortalX, 1.75, this.hideSeekPortalZ);
+    this.hideSeekPortalGroup.rotation.y = -Math.atan2(this.hideSeekPortalX, -this.hideSeekPortalZ);
+    this.scene.add(this.hideSeekPortalGroup);
+
+    this.hideSeekPortalDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.48, 36),
+      new THREE.MeshBasicMaterial({
+        map: portalTex,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    this.hideSeekPortalGroup.add(this.hideSeekPortalDisc);
+
+    const outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.5, 0.075, 10, 40),
+      new THREE.MeshBasicMaterial({ color: 0x62e5ff })
+    );
+    this.hideSeekPortalGroup.add(outerRing);
+
+    const innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.22, 0.035, 8, 36),
+      new THREE.MeshBasicMaterial({ color: 0xdafaff })
+    );
+    this.hideSeekPortalGroup.add(innerRing);
+
+    // 床面反射用ポータル
+    this.hideSeekPortalReflectGroup = new THREE.Group();
+    this.hideSeekPortalReflectGroup.position.set(this.hideSeekPortalX, -1.75, this.hideSeekPortalZ);
+    this.hideSeekPortalReflectGroup.rotation.y = -Math.atan2(this.hideSeekPortalX, -this.hideSeekPortalZ);
+    this.hideSeekPortalReflectGroup.scale.set(1, -1, 1);
+    this.hideSeekPortalReflectGroup.renderOrder = -1;
+    this.scene.add(this.hideSeekPortalReflectGroup);
+
+    this.hideSeekPortalReflectDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.48, 28),
+      new THREE.MeshBasicMaterial({
+        map: portalTex,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide,
+        stencilWrite: true,
+        stencilRef: 1,
+        stencilFunc: THREE.EqualStencilFunc
+      })
+    );
+    this.hideSeekPortalReflectGroup.add(this.hideSeekPortalReflectDisc);
+
+    const reflRingMat = new THREE.MeshBasicMaterial({
+      color: 0x62e5ff,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.BackSide,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc
+    });
+    const reflOuterRing = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.075, 8, 32), reflRingMat);
+    this.hideSeekPortalReflectGroup.add(reflOuterRing);
+  }
+
+  isPlayerInHideSeekPortal(pos) {
+    if (!pos) return false;
+    const dx = pos.x - this.hideSeekPortalX;
+    const dz = pos.z - this.hideSeekPortalZ;
+    return Math.hypot(dx, dz) < 1.38 && pos.y >= 0 && pos.y < 3.4;
+  }
+
   _createTransparentCoinGlowTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 64;
@@ -1125,6 +1230,16 @@ class CastleInterior {
     this.pinballPortalReflectGroup.position.y = -(1.75 + pinFloatY);
     this.pinballPortalReflectGroup.scale.set(pinPulse, -pinPulse, pinPulse);
     this.pinballPortalReflectDisc.rotation.z = this.time * 0.95;
+
+    // 昼空側・一番左（とうめいかくれんぼ）ポータルのアニメーション
+    const hsFloatY = Math.sin(this.time * 1.8 + 3.6) * 0.09;
+    const hsPulse = 1.0 + Math.sin(this.time * 2.6 + 3.6) * 0.035;
+    this.hideSeekPortalGroup.position.y = 1.75 + hsFloatY;
+    this.hideSeekPortalGroup.scale.setScalar(hsPulse);
+    this.hideSeekPortalDisc.rotation.z = -this.time * 0.9;
+    this.hideSeekPortalReflectGroup.position.y = -(1.75 + hsFloatY);
+    this.hideSeekPortalReflectGroup.scale.set(hsPulse, -hsPulse, hsPulse);
+    this.hideSeekPortalReflectDisc.rotation.z = -this.time * 0.9;
 
     // 扉の自動開閉（内側 -Z 側に開くため広めに反応）
     const distLocal = playerPos

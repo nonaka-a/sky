@@ -123,6 +123,43 @@
         </div>
       </div>
 
+      <!-- とうめいかくれんぼ：残り時間・見つけた数・サングラスゲージHUD -->
+      <div id="hideseek-hud" class="hideseek-hud hidden">
+        <span class="hideseek-hud-label">かくれんぼ</span>
+        <span id="hideseek-time-value" class="hideseek-hud-value">60s</span>
+        <span class="hideseek-hud-sep"></span>
+        <span id="hideseek-count-value" class="hideseek-count-pill">0人</span>
+        <span class="hideseek-hud-sep"></span>
+        <span id="hideseek-gauge-wrap" class="hideseek-gauge-wrap" aria-label="とうめいサングラスゲージ">
+          <svg class="hideseek-sunglasses-svg" viewBox="0 0 44 24" width="42" height="23" aria-hidden="true">
+            <defs>
+              <clipPath id="hs-sunglasses-lens-clip">
+                <rect x="3" y="5" width="15" height="13" rx="5.5"/>
+                <rect x="26" y="5" width="15" height="13" rx="5.5"/>
+              </clipPath>
+            </defs>
+            <rect x="3" y="5" width="15" height="13" rx="5.5" fill="rgba(54, 82, 110, 0.16)"/>
+            <rect x="26" y="5" width="15" height="13" rx="5.5" fill="rgba(54, 82, 110, 0.16)"/>
+            <rect id="hideseek-gauge-fill" x="0" y="5" width="44" height="13" clip-path="url(#hs-sunglasses-lens-clip)" fill="#35d2f7"/>
+            <rect x="3" y="5" width="15" height="13" rx="5.5" fill="none" stroke="#2c5373" stroke-width="2.1"/>
+            <rect x="26" y="5" width="15" height="13" rx="5.5" fill="none" stroke="#2c5373" stroke-width="2.1"/>
+            <path d="M18 10.2 Q22 7.5 26 10.2" fill="none" stroke="#2c5373" stroke-width="2.1" stroke-linecap="round"/>
+            <path d="M3 8.5 L1 7 M41 8.5 L43 7" fill="none" stroke="#2c5373" stroke-width="2.1" stroke-linecap="round"/>
+          </svg>
+        </span>
+      </div>
+
+      <!-- とうめいかくれんぼ：リザルト表示＆選択肢 -->
+      <div id="hideseek-result" class="hideseek-result hidden">
+        <div id="hideseek-result-badge" class="fly-result-badge hidden">NEW RECORD!</div>
+        <div class="hideseek-result-label">みつけたかず</div>
+        <div id="hideseek-result-value" class="hideseek-result-value">0人 みつけた！</div>
+        <div class="pinball-result-choices">
+          <button id="btn-hideseek-back" class="btn-dialogue-choice btn-choice-no">もどる</button>
+          <button id="btn-hideseek-retry" class="btn-dialogue-choice btn-choice-yes">もういちどあそぶ</button>
+        </div>
+      </div>
+
       <!-- デカまいまいレース：中断ボタン・順位HUD＆中央カウントダウン/ゴール表示 -->
       <button id="btn-race-quit" class="btn-race-quit hidden" aria-label="レースをやめる">
         <span>レースをやめる</span>
@@ -247,6 +284,9 @@
       </div>
       <div id="remote-chat-bubble" class="chat-bubble hidden" aria-live="polite">
         <span id="remote-chat-bubble-text" class="chat-bubble-text"></span>
+      </div>
+      <div id="hideseek-maimai-bubble" class="chat-bubble transparent hidden" aria-live="polite">
+        <span id="hideseek-maimai-bubble-text" class="chat-bubble-text"></span>
       </div>
 
       <!-- 城内ポータル案内ウィンドウ -->
@@ -708,6 +748,7 @@
   <script src="js/mini_flyContest.js"></script>
   <script src="js/mini_pinball.js"></script>
   <script src="js/mini_giantRace.js"></script>
+  <script src="js/mini_hideSeek.js"></script>
   <script src="js/controls.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/ui.js"></script>

@@ -34,6 +34,12 @@ class MaimaiGame {
     this.isGiantRedAsking = false;
     this.giantRedTalkPhase = 0;
     this.giantRedTalkCooldown = 0;
+    this.giantRaceResultTalk = {
+      active: false,
+      rank: 0,
+      lines: [],
+      index: 0
+    };
 
     // 巨人島への飛び込みジャンプ演出状態
     this.giantIntro = {
@@ -357,8 +363,97 @@ class MaimaiGame {
     this.ui.showToast('「とうめいサングラス」をかったよ！', 3.0);
   }
 
+  _getGiantRaceResultLines(rank) {
+    if (rank === 1) {
+      return [
+        'なんとぉ…！1位になっちゃうとはね！すごいな、キミ！',
+        'そんなキミには1位のプレゼント、20スカイをどうぞぉ！'
+      ];
+    }
+    if (rank === 2) {
+      return [
+        '2位なんて、なかなかやるねぇキミ！',
+        'でも、ボクに勝つのはむずかしいぞぉ、ふっふっふ'
+      ];
+    }
+    if (rank >= 3 && rank <= 5) {
+      return ['ボクたちのスピードになれてきたかなぁ？また、きょうそうしよぉ'];
+    }
+    return ['いつでもちょうせんしてねぇ'];
+  }
+
+  _startGiantRaceResultDialogue(rank, playerPos) {
+    const lines = this._getGiantRaceResultLines(rank);
+    this.giantRaceResultTalk = {
+      active: true,
+      rank,
+      lines,
+      index: 0
+    };
+
+    const redGiant = this.giantIsland && this.giantIsland.giantMaimais && this.giantIsland.giantMaimais[0];
+    if (redGiant) {
+      redGiant.exprTimer = 0;
+      redGiant.setTalking(true, playerPos);
+      redGiant.setExpression(rank <= 2 ? 'happy' : 'normal');
+    }
+
+    this.sound.playHeartGreet();
+    this.ui.showDialogue(lines[0], 0, 'giant_red', false, 'うん', 'またこんど', true);
+  }
+
+  _endGiantRaceResultDialogue(resetTalkCooldown = false) {
+    const wasActive = this.giantRaceResultTalk.active;
+    this.giantRaceResultTalk = {
+      active: false,
+      rank: 0,
+      lines: [],
+      index: 0
+    };
+
+    if (wasActive) {
+      this.ui.hideDialogue();
+      if (resetTalkCooldown) {
+        this.giantRedTalkCooldown = 2.5;
+      }
+    }
+
+    const redGiant = this.giantIsland && this.giantIsland.giantMaimais && this.giantIsland.giantMaimais[0];
+    if (redGiant) {
+      redGiant.setTalking(false);
+      redGiant.exprTimer = 0;
+      redGiant.setExpression('normal');
+    }
+  }
+
   onDialogueTap() {
     if (!this.isPlaying || this.isPaused) return;
+    if (this.giantRaceResultTalk.active) {
+      this.sound.playClick();
+      const nextIndex = this.giantRaceResultTalk.index + 1;
+      if (nextIndex < this.giantRaceResultTalk.lines.length) {
+        this.giantRaceResultTalk.index = nextIndex;
+        this.ui.showDialogue(
+          this.giantRaceResultTalk.lines[nextIndex],
+          0,
+          'giant_red',
+          false,
+          'うん',
+          'またこんど',
+          true
+        );
+      } else {
+        const finishedRank = this.giantRaceResultTalk.rank;
+        this._endGiantRaceResultDialogue(true);
+        if (finishedRank === 1) {
+          this.addSky(20);
+          this.sound.playCoin();
+          this.ui.showToast('20スカイをもらったよ！', 2.8);
+          this.player.setExpression('happy', 2.0);
+        }
+      }
+      return;
+    }
     if (this.isGiantRedAsking && this.giantRedTalkPhase === 1) {
       this.sound.playClick();
       this.giantRedTalkPhase = 2;
@@ -1145,6 +1240,7 @@ class MaimaiGame {
     this.isGiantRedAsking = false;
     this.giantRedTalkPhase = 0;
     this.giantRedTalkCooldown = 0;
+    this._endGiantRaceResultDialogue(false);
     this.giantIntro.active = false;
     this.isPinkAsking = false;
     this.isStarAsking = false;
@@ -1212,6 +1308,7 @@ class MaimaiGame {
     this.isTouchingGiantRed = false;
     this.isGiantRedAsking = false;
     this.giantRedTalkPhase = 0;
+    this._endGiantRaceResultDialogue(false);
     if (this.giantIsland && this.giantIsland.giantMaimais && this.giantIsland.giantMaimais[0]) {
       this.giantIsland.giantMaimais[0].setTalking(false);
     }
@@ -1274,6 +1371,7 @@ class MaimaiGame {
     this.isTouchingGiantRed = false;
     this.isGiantRedAsking = false;
     this.giantRedTalkPhase = 0;
+    this._endGiantRaceResultDialogue(false);
     this.ui.hideDialogue();
     this.ui.setRespawnFlash(true);
     this.sound.playRespawn();
@@ -1318,15 +1416,18 @@ class MaimaiGame {
     this._returnToGiantIslandFromRace();
   }
 
-  _returnToGiantIslandFromRace() {
+  _returnToGiantIslandFromRace(finalRank = null) {
     if (this.isAreaTransitioning || this.currentArea !== 'mini_giantRace') return;
     this.isAreaTransitioning = true;
     this.areaPortalCooldown = 1.4;
     this.player.isRidingPartner = false;
     this._ridingGiantMaimai = null;
     this.giantIntro.active = false;
+    this._endGiantRaceResultDialogue(false);
     this.ui.setRespawnFlash(true);
     this.sound.playRespawn();
+
+    const hasValidResult = typeof finalRank === 'number' && finalRank >= 1 && finalRank <= 6;
 
     setTimeout(() => {
       this.currentArea = 'giant_island';
@@ -1342,23 +1443,53 @@ class MaimaiGame {
 
       this.giantIsland.resetMaimais();
       const retPos = this.giantIsland.getStartPosition(this.player.radius);
-      this.player.facingYaw = 0;
-      this.player.resetTo(retPos);
 
       this.isTouchingGiantRed = false;
       this.isGiantRedAsking = false;
       this.giantRedTalkPhase = 0;
       this.giantRedTalkCooldown = 2.0;
 
+      const redGiant = this.giantIsland.giantMaimais && this.giantIsland.giantMaimais[0];
+      if (hasValidResult && redGiant) {
+        const talkX = -19.0;
+        const talkZ = 34.5;
+        const talkGy = this.giantIsland.getGroundHeightAt(talkX, talkZ);
+        redGiant.position.set(talkX, talkGy + redGiant.radius, talkZ);
+        redGiant.prevPos.copy(redGiant.position);
+        redGiant.deltaPos.set(0, 0, 0);
+        redGiant.velocity.set(0, 0, 0);
+        redGiant.isGrounded = true;
+        redGiant.isPreparingJump = false;
+        redGiant.prepareJumpTimer = 0;
+
+        const giantYaw = Math.atan2(retPos.x - redGiant.position.x, retPos.z - redGiant.position.z);
+        redGiant.facingYaw = giantYaw;
+        redGiant.targetYaw = giantYaw;
+        redGiant.rollQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), giantYaw);
+        redGiant._syncVisual(0, this.giantIsland);
+
+        this.player.facingYaw = Math.atan2(redGiant.position.x - retPos.x, redGiant.position.z - retPos.z);
+        this.player.resetTo(retPos);
+        this.camYaw = giantYaw;
+        this.camPitch = 0.24;
+      } else {
+        this.player.facingYaw = 0;
+        this.player.resetTo(retPos);
+        this.camYaw = 0;
+        this.camPitch = 0.36;
+      }
+
       this._syncWingsButtonAndEquip();
-      this.camYaw = 0;
-      this.camPitch = 0.36;
       this.camLookTarget.set(retPos.x, retPos.y + 0.9, retPos.z);
       this._updateCamera(1.0);
       this.sendStatePacket();
 
       this.ui.setRespawnFlash(false);
       this.isAreaTransitioning = false;
+
+      if (hasValidResult) {
+        this._startGiantRaceResultDialogue(finalRank, retPos);
+      }
     }, 240);
   }
 
@@ -1729,6 +1860,7 @@ class MaimaiGame {
     this.isGiantRedAsking = false;
     this.giantRedTalkPhase = 0;
     this.giantRedTalkCooldown = 0;
+    this._endGiantRaceResultDialogue(false);
     this.giantIntro.active = false;
     this.remoteGiantState = null;
 
@@ -1790,6 +1922,7 @@ class MaimaiGame {
     this.isGiantRedAsking = false;
     this.giantRedTalkPhase = 0;
     this.giantRedTalkCooldown = 0;
+    this._endGiantRaceResultDialogue(false);
     this.giantIntro.active = false;
     this.remoteGiantState = null;
 
@@ -1941,7 +2074,11 @@ class MaimaiGame {
 
     this.ui.updateTimers(
       dt,
-      this.isStarAsking || this.isShopAsking || this.isPinkAsking || this.isGiantRedAsking
+      this.isStarAsking ||
+        this.isShopAsking ||
+        this.isPinkAsking ||
+        this.isGiantRedAsking ||
+        this.giantRaceResultTalk.active
     );
     this.physics.updateCooldowns(dt);
     if (this.areaPortalCooldown > 0) this.areaPortalCooldown -= dt;
@@ -2211,7 +2348,7 @@ class MaimaiGame {
       this.miniGiantRace.updateCamera(this.camera, this.camLookTarget, this.player, dt);
 
       if (res.shouldReturnGiantIsland && !this.isAreaTransitioning && this.areaPortalCooldown <= 0) {
-        this._returnToGiantIslandFromRace();
+        this._returnToGiantIslandFromRace(res.finalRank);
       }
 
       this._syncNetwork(dt);
@@ -2268,11 +2405,15 @@ class MaimaiGame {
       this.player.isRidingPartner = false;
     }
 
-    const move = this.controls.getMoveVector();
-    const inputMag = Math.min(1, Math.hypot(move.x, move.y));
-    const jumpPressed = this.controls.consumeJump();
-    const jumpReleased = this.controls.consumeJumpRelease();
-    const isJumpHolding = this.controls.isJumpHolding();
+    const isResultTalking = this.currentArea === 'giant_island' && this.giantRaceResultTalk.active;
+    const rawMove = this.controls.getMoveVector();
+    const move = isResultTalking ? { x: 0, y: 0 } : rawMove;
+    const inputMag = isResultTalking ? 0 : Math.min(1, Math.hypot(move.x, move.y));
+    const rawJumpPressed = this.controls.consumeJump();
+    const rawJumpReleased = this.controls.consumeJumpRelease();
+    const jumpPressed = isResultTalking ? false : rawJumpPressed;
+    const jumpReleased = isResultTalking ? false : rawJumpReleased;
+    const isJumpHolding = isResultTalking ? false : this.controls.isJumpHolding();
 
     let giantCollisionRes = null;
     let touchedTransparent = false;
@@ -2477,6 +2618,7 @@ class MaimaiGame {
         if (
           touchedRed &&
           !this.isTouchingGiantRed &&
+          !this.giantRaceResultTalk.active &&
           !this.giantIntro.active &&
           !this.isRespawning &&
           !this.isAreaTransitioning &&

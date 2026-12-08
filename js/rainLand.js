@@ -1,0 +1,1484 @@
+class RainLand {
+  constructor() {
+    this.scene = new THREE.Scene();
+    this.time = 0;
+
+    this.baseRadius = 300.0;
+    this.waterY = 0.0;
+    this.floorY = -0.18;
+
+    this.startPos = new THREE.Vector3(0, 0.62, 18.0);
+    this.exitPoint = new THREE.Vector3(16.0, 0.0, -10.0);
+    this.exitLightRadius = 4.5;
+    this.exitTriggerRadius = 3.8;
+
+    this.staticColliders = [];
+    this.rimColliders = [];
+    this.skyCoins = [];
+    this.transparentCoins = [];
+    this.collectedCoins = new Set();
+    this.collectedTransparentCoins = new Set();
+
+    this.reflectionPool = new Map();
+    this._mirrorMatCache = new Map();
+
+    this.ripples = [];
+    this.splashes = [];
+    this.rainDrops = [];
+    this.lightDust = [];
+
+    this._splashCooldownLocal = 0;
+    this._splashCooldownPartner = 0;
+    this._prevLocalPos = new THREE.Vector3();
+    this._prevPartnerPos = new THREE.Vector3();
+    this._hasPrevLocal = false;
+    this._hasPrevPartner = false;
+    this._ambientRippleTimer = 0;
+
+    this._tmpNormal = new THREE.Vector3(0, 1, 0);
+
+    this.coinGeo = new THREE.OctahedronGeometry(0.58, 0);
+    this.coinGeo.scale(0.92, 1.12, 0.55);
+    this.coinMat = new THREE.MeshToonMaterial({ color: 0xffd84d, emissive: 0x422d00 });
+    this.transparentCoinMat = new THREE.MeshBasicMaterial({
+      color: 0xbef6ff,
+      transparent: true,
+      opacity: 0.88
+    });
+    this.transparentGlowMat = new THREE.SpriteMaterial({
+      map: this._createGlowTexture('rgba(225, 255, 255, 0.95)', 'rgba(130, 236, 255, 0.45)'),
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    this._createSkyAndLights();
+    this._buildIrregularWaterAndRim();
+    this._buildOverheadCloudLayer();
+    this._buildExitLightPillar();
+    this._buildScatteredLandmarks();
+    this._buildCoins();
+    this._buildWaterEffects();
+    this._buildRainSystem();
+  }
+
+  _getMirrorMaterial(colorHex, opacity = 0.25, side = THREE.BackSide) {
+    const key = `${colorHex}_${opacity}_${side}`;
+    let mat = this._mirrorMatCache.get(key);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        depthTest: true,
+        side,
+        stencilWrite: true,
+        stencilRef: 1,
+        stencilFunc: THREE.EqualStencilFunc
+      });
+      this._mirrorMatCache.set(key, mat);
+    }
+    return mat;
+  }
+
+  _createMirrorGroup(srcGroup, opacity = 0.24) {
+    const refl = new THREE.Group();
+    refl.position.set(srcGroup.position.x, -srcGroup.position.y, srcGroup.position.z);
+    refl.rotation.copy(srcGroup.rotation);
+    refl.scale.set(srcGroup.scale.x, -srcGroup.scale.y, srcGroup.scale.z);
+    refl.renderOrder = -2;
+
+    const cloneChildren = (srcParent, dstParent) => {
+      for (const child of srcParent.children) {
+        if (child.isMesh) {
+          const hex = child.material && child.material.color ? child.material.color.getHex() : 0xffffff;
+          const mMat = this._getMirrorMaterial(hex, opacity, THREE.BackSide);
+          const mMesh = new THREE.Mesh(child.geometry, mMat);
+          mMesh.position.copy(child.position);
+          mMesh.rotation.copy(child.rotation);
+          mMesh.scale.copy(child.scale);
+          mMesh.renderOrder = -2;
+          dstParent.add(mMesh);
+        } else if (child.isGroup || child.type === 'Object3D') {
+          const sub = new THREE.Group();
+          sub.position.copy(child.position);
+          sub.rotation.copy(child.rotation);
+          sub.scale.copy(child.scale);
+          dstParent.add(sub);
+          cloneChildren(child, sub);
+        }
+      }
+    };
+
+    cloneChildren(srcGroup, refl);
+    this.scene.add(refl);
+    return refl;
+  }
+
+  _createGlowTexture(innerRgba, midRgba) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0.0, innerRgba);
+    grad.addColorStop(0.45, midRgba);
+    grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  getBoundaryRadiusAt(theta) {
+    return (
+      this.baseRadius *
+      (1.0 +
+        0.14 * Math.sin(2.0 * theta + 0.4) +
+        0.09 * Math.cos(3.0 * theta - 0.8) +
+        0.06 * Math.sin(5.0 * theta + 1.2) +
+        0.04 * Math.cos(7.0 * theta - 0.3))
+    );
+  }
+
+  _isInsideBoundary(x, z, margin = 0) {
+    const r = Math.hypot(x, z);
+    if (r < 1.0) return true;
+    const theta = Math.atan2(z, x);
+    return r <= this.getBoundaryRadiusAt(theta) + margin;
+  }
+
+  _createSkyAndLights() {
+    const skyGeo = new THREE.SphereGeometry(360, 32, 24);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x3a4c69) },
+        midColor: { value: new THREE.Color(0x556c8a) },
+        bottomColor: { value: new THREE.Color(0x6b829e) }
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 bottomColor;
+        varying vec3 vDir;
+        void main() {
+          float h = vDir.y;
+          vec3 col = mix(midColor, topColor, smoothstep(0.0, 0.55, h));
+          col = mix(bottomColor, col, smoothstep(-0.35, 0.08, h));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.skyDome.renderOrder = -10;
+    this.scene.add(this.skyDome);
+
+    this.scene.fog = new THREE.Fog(0x647a96, 42, 148);
+
+    const hemi = new THREE.HemisphereLight(0xc8dcf2, 0x465b78, 0.88);
+    this.scene.add(hemi);
+
+    const dir = new THREE.DirectionalLight(0xeef5ff, 0.52);
+    dir.position.set(35, 65, 25);
+    this.scene.add(dir);
+  }
+
+  _buildIrregularWaterAndRim() {
+    const segs = 128;
+    const radialRings = 16;
+
+    const floorPositions = [0, this.floorY, 0];
+    const waterPositions = [0, this.waterY, 0];
+    const indices = [];
+
+    for (let rIdx = 1; rIdx <= radialRings; rIdx++) {
+      const frac = rIdx / radialRings;
+      for (let sIdx = 0; sIdx < segs; sIdx++) {
+        const theta = (sIdx / segs) * Math.PI * 2;
+        const boundR = this.getBoundaryRadiusAt(theta);
+        const r = boundR * frac;
+        const x = Math.cos(theta) * r;
+        const z = Math.sin(theta) * r;
+        floorPositions.push(x, this.floorY, z);
+        waterPositions.push(x, this.waterY, z);
+      }
+    }
+
+    for (let sIdx = 0; sIdx < segs; sIdx++) {
+      const next = (sIdx + 1) % segs;
+      indices.push(0, 1 + next, 1 + sIdx);
+    }
+    for (let rIdx = 1; rIdx < radialRings; rIdx++) {
+      const ringStart = 1 + (rIdx - 1) * segs;
+      const nextRingStart = 1 + rIdx * segs;
+      for (let sIdx = 0; sIdx < segs; sIdx++) {
+        const next = (sIdx + 1) % segs;
+        const a = ringStart + sIdx;
+        const b = ringStart + next;
+        const c = nextRingStart + sIdx;
+        const d = nextRingStart + next;
+        indices.push(a, b, d, a, d, c);
+      }
+    }
+
+    // 水底プレート（transparent: true, depthWrite: false にして鏡像の深度を邪魔しない）
+    const floorGeo = new THREE.BufferGeometry();
+    floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(floorPositions, 3));
+    floorGeo.setIndex(indices);
+    floorGeo.computeVertexNormals();
+    const floorMat = new THREE.MeshToonMaterial({
+      color: 0x16274a,
+      transparent: true,
+      opacity: 1.0,
+      depthTest: true,
+      depthWrite: false
+    });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.renderOrder = -4;
+    this.scene.add(floorMesh);
+
+    // 水面（ステンシルを書き込み、この上に鏡像が描画される）
+    const waterGeo = new THREE.BufferGeometry();
+    waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3));
+    waterGeo.setIndex(indices);
+    waterGeo.computeVertexNormals();
+    const waterMat = new THREE.MeshBasicMaterial({
+      color: 0x213a6e,
+      transparent: true,
+      opacity: 0.58,
+      depthTest: true,
+      depthWrite: false,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilZPass: THREE.ReplaceStencilOp
+    });
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.renderOrder = -3;
+    this.scene.add(waterMesh);
+
+    // 外周の雲の縁（いびつな境界を雲パフで取り囲む）
+    const puffGeo = new THREE.SphereGeometry(1, 12, 10);
+    const rimCloudLightMat = new THREE.MeshToonMaterial({ color: 0xdbe5f2 });
+    const rimCloudMidMat = new THREE.MeshToonMaterial({ color: 0xbac8da });
+    const rimCloudDarkMat = new THREE.MeshToonMaterial({ color: 0x7c8a9e });
+
+    const rimCount = 128;
+    const dummy = new THREE.Object3D();
+    const lightInstances = [];
+    const midInstances = [];
+    const darkInstances = [];
+
+    for (let i = 0; i < rimCount; i++) {
+      const theta = (i / rimCount) * Math.PI * 2;
+      const br = this.getBoundaryRadiusAt(theta);
+      const cx = Math.cos(theta) * (br + 1.8);
+      const cz = Math.sin(theta) * (br + 1.8);
+
+      const rx = 8.4 + (i % 3) * 1.4;
+      const ry = 2.6 + (i % 2) * 0.5;
+      const rz = 8.4 + ((i + 1) % 3) * 1.4;
+      const cy = 0.25 + (i % 2) * 0.25;
+
+      const entry = { x: cx, y: cy, z: cz, sx: rx, sy: ry, sz: rz };
+      if (i % 2 === 0) lightInstances.push(entry);
+      else midInstances.push(entry);
+
+      this.rimColliders.push({
+        cx,
+        cy,
+        cz,
+        rx: rx * 0.96,
+        ry: ry * 0.96,
+        rz: rz * 0.96
+      });
+
+      darkInstances.push({
+        x: Math.cos(theta) * (br + 3.0),
+        y: -2.6,
+        z: Math.sin(theta) * (br + 3.0),
+        sx: rx * 1.15,
+        sy: 2.8,
+        sz: rz * 1.15
+      });
+    }
+
+    const addInstancedPuffs = (items, mat) => {
+      if (items.length === 0) return;
+      const inst = new THREE.InstancedMesh(puffGeo, mat, items.length);
+      items.forEach((it, idx) => {
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      this.scene.add(inst);
+    };
+
+    addInstancedPuffs(lightInstances, rimCloudLightMat);
+    addInstancedPuffs(midInstances, rimCloudMidMat);
+    addInstancedPuffs(darkInstances, rimCloudDarkMat);
+
+    // 縁の雲の水面鏡像（y <= 0 に収まるよう上部半球形状で反転配置）
+    const halfDomeGeo = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const addRimReflections = (items, colorHex) => {
+      if (items.length === 0) return;
+      const mat = this._getMirrorMaterial(colorHex, 0.22, THREE.BackSide);
+      const inst = new THREE.InstancedMesh(halfDomeGeo, mat, items.length);
+      inst.renderOrder = -2;
+      items.forEach((it, idx) => {
+        dummy.position.set(it.x, -it.y, it.z);
+        dummy.scale.set(it.sx, -it.sy, it.sz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      this.scene.add(inst);
+    };
+    addRimReflections(lightInstances, 0xdbe5f2);
+    addRimReflections(midInstances, 0xbac8da);
+  }
+
+  _buildOverheadCloudLayer() {
+    this.overheadGroup = new THREE.Group();
+    this.scene.add(this.overheadGroup);
+
+    const ceilingDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(190, 32),
+      new THREE.MeshBasicMaterial({ color: 0x435570, side: THREE.DoubleSide })
+    );
+    ceilingDisc.rotation.x = Math.PI / 2;
+    ceilingDisc.position.y = 46.0;
+    this.overheadGroup.add(ceilingDisc);
+
+    const puffGeo = new THREE.SphereGeometry(1, 12, 9);
+    const cloudDarkA = new THREE.MeshToonMaterial({ color: 0x4f6482 });
+    const cloudDarkB = new THREE.MeshToonMaterial({ color: 0x627796 });
+
+    const dummy = new THREE.Object3D();
+    const listA = [];
+    const listB = [];
+
+    let seed = 313;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+
+    for (let i = 0; i < 64; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 10 + Math.sqrt(rand()) * 135;
+      const lx = Math.cos(ang) * dist;
+      const lz = Math.sin(ang) * dist;
+      const ly = 33.0 + rand() * 11.0;
+      const sx = 14.0 + rand() * 12.0;
+      const sy = 4.2 + rand() * 3.0;
+      const sz = 14.0 + rand() * 12.0;
+      const item = { x: lx, y: ly, z: lz, sx, sy, sz };
+      if (i % 2 === 0) listA.push(item);
+      else listB.push(item);
+    }
+
+    const addInst = (items, mat) => {
+      if (items.length === 0) return;
+      const inst = new THREE.InstancedMesh(puffGeo, mat, items.length);
+      items.forEach((it, idx) => {
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      this.overheadGroup.add(inst);
+    };
+
+    addInst(listA, cloudDarkA);
+    addInst(listB, cloudDarkB);
+  }
+
+  _buildExitLightPillar() {
+    this.exitLightGroup = new THREE.Group();
+    this.exitLightGroup.position.set(this.exitPoint.x, 0, this.exitPoint.z);
+    this.scene.add(this.exitLightGroup);
+
+    const beamHeight = 46.0;
+
+    const outerGeo = new THREE.CylinderGeometry(2.6, 4.7, beamHeight, 28, 1, true);
+    const outerBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xdff6ff,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: false
+    });
+    const outerBeam = new THREE.Mesh(outerGeo, outerBeamMat);
+    outerBeam.position.y = beamHeight * 0.5;
+    this.exitLightGroup.add(outerBeam);
+
+    const innerGeo = new THREE.CylinderGeometry(1.1, 2.3, beamHeight, 24, 1, true);
+    const innerBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfffbe0,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: false
+    });
+    const innerBeam = new THREE.Mesh(innerGeo, innerBeamMat);
+    innerBeam.position.y = beamHeight * 0.5;
+    this.exitLightGroup.add(innerBeam);
+    this.exitInnerBeamMat = innerBeamMat;
+
+    // 光の柱の水面鏡像（下方向に伸びる光の筋）
+    const reflOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xdff6ff,
+      transparent: true,
+      opacity: 0.12,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc,
+      fog: false
+    });
+    const reflOuter = new THREE.Mesh(outerGeo, reflOuterMat);
+    reflOuter.position.y = -beamHeight * 0.5;
+    reflOuter.scale.set(1, -1, 1);
+    reflOuter.renderOrder = -2;
+    this.exitLightGroup.add(reflOuter);
+
+    const reflInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xfffbe0,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc,
+      fog: false
+    });
+    const reflInner = new THREE.Mesh(innerGeo, reflInnerMat);
+    reflInner.position.y = -beamHeight * 0.5;
+    reflInner.scale.set(1, -1, 1);
+    reflInner.renderOrder = -2;
+    this.exitLightGroup.add(reflInner);
+    this.exitReflInnerMat = reflInnerMat;
+
+    const poolGlowMat = new THREE.MeshBasicMaterial({
+      map: this._createGlowTexture('rgba(255, 253, 224, 0.95)', 'rgba(185, 242, 255, 0.45)'),
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const poolGlow = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 10.5), poolGlowMat);
+    poolGlow.rotation.x = -Math.PI / 2;
+    poolGlow.position.y = this.waterY + 0.02;
+    this.exitLightGroup.add(poolGlow);
+
+    this.exitRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfff7c2,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false
+    });
+    this.exitRing = new THREE.Mesh(
+      new THREE.RingGeometry(3.45, 3.82, 36),
+      this.exitRingMat
+    );
+    this.exitRing.rotation.x = -Math.PI / 2;
+    this.exitRing.position.y = this.waterY + 0.03;
+    this.exitLightGroup.add(this.exitRing);
+
+    const dustGeo = new THREE.OctahedronGeometry(0.14, 0);
+    for (let i = 0; i < 18; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xfff8c7 : 0xcbf6ff,
+        transparent: true,
+        opacity: 0.8,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(dustGeo, mat);
+      const ang = (i / 18) * Math.PI * 2;
+      const rad = 0.6 + (i % 4) * 0.75;
+      const y = (i / 18) * 14.0;
+      mesh.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
+      this.exitLightGroup.add(mesh);
+      this.lightDust.push({ mesh, mat, ang, rad, y, speed: 1.2 + (i % 3) * 0.45 });
+    }
+  }
+
+  _addCloudPlatform(cx, cy, cz, rx, ry, rz) {
+    const puffGeo = new THREE.SphereGeometry(1, 16, 12);
+    const domeGeo = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const mainMat = new THREE.MeshToonMaterial({ color: 0xeaf2fa });
+    const shadeMat = new THREE.MeshToonMaterial({ color: 0xc2d0e0 });
+
+    const g = new THREE.Group();
+    g.position.set(cx, cy, cz);
+    this.scene.add(g);
+
+    const refl = new THREE.Group();
+    refl.position.set(cx, -Math.max(0, cy), cz);
+    refl.scale.set(1, -1, 1);
+    refl.renderOrder = -2;
+    this.scene.add(refl);
+
+    const addPuff = (lx, ly, lz, prx, pry, prz, mat, colorHex) => {
+      const m = new THREE.Mesh(puffGeo, mat);
+      m.position.set(lx, ly, lz);
+      m.scale.set(prx, pry, prz);
+      g.add(m);
+      this.staticColliders.push({
+        kind: 'ellipsoid',
+        cx: cx + lx,
+        cy: cy + ly,
+        cz: cz + lz,
+        rx: prx,
+        ry: pry,
+        rz: prz
+      });
+
+      // 水面より上に出る部分のみ反転反射させる（y <= 0 に収める）
+      if (cy + ly + pry > 0.05) {
+        const rm = new THREE.Mesh(
+          cy >= 0 ? puffGeo : domeGeo,
+          this._getMirrorMaterial(colorHex, 0.22, THREE.BackSide)
+        );
+        rm.position.set(lx, cy >= 0 ? ly : 0, lz);
+        rm.scale.set(prx, cy >= 0 ? pry : Math.max(0.2, cy + ly + pry), prz);
+        rm.renderOrder = -2;
+        refl.add(rm);
+      }
+    };
+
+    addPuff(0, 0, 0, rx, ry, rz, mainMat, 0xeaf2fa);
+    addPuff(-rx * 0.55, -0.25, rz * 0.28, rx * 0.56, ry * 0.78, rz * 0.56, shadeMat, 0xc2d0e0);
+    addPuff(rx * 0.55, -0.25, -rz * 0.25, rx * 0.56, ry * 0.78, rz * 0.56, shadeMat, 0xc2d0e0);
+  }
+
+  _addLanternPillar(cx, baseY, cz, height = 3.0) {
+    const postMat = new THREE.MeshToonMaterial({ color: 0xdce6f2 });
+    const capMat = new THREE.MeshToonMaterial({ color: 0x7692b3 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xfff2a6 });
+
+    const safeBaseY = Math.max(0, baseY);
+    const g = new THREE.Group();
+    g.position.set(cx, safeBaseY, cz);
+    this.scene.add(g);
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 0.35, 10), capMat);
+    base.position.y = 0.17;
+    g.add(base);
+
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, height, 10), postMat);
+    post.position.y = height * 0.5;
+    g.add(post);
+
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), glowMat);
+    lamp.position.y = height + 0.3;
+    g.add(lamp);
+
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.48, 8), capMat);
+    cap.position.y = height + 0.85;
+    g.add(cap);
+
+    this._createMirrorGroup(g, 0.26);
+
+    this.staticColliders.push({
+      kind: 'cylinder',
+      x: cx,
+      z: cz,
+      yMin: safeBaseY,
+      yMax: safeBaseY + height + 0.9,
+      r: 0.38
+    });
+  }
+
+  _addWaterLilyPad(cx, cz, radius = 3.2, withFlower = false, flowerColor = 0xff9ec7) {
+    const padMat = new THREE.MeshToonMaterial({ color: 0x4ca678 });
+    const padRimMat = new THREE.MeshToonMaterial({ color: 0x39855e });
+    const g = new THREE.Group();
+    g.position.set(cx, this.waterY + 0.08, cz);
+    this.scene.add(g);
+
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.96, 0.22, 24), padMat);
+    g.add(disc);
+
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(radius - 0.12, 0.12, 8, 24), padRimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.08;
+    g.add(rim);
+
+    if (withFlower) {
+      const petalMat = new THREE.MeshToonMaterial({ color: flowerColor });
+      const centerMat = new THREE.MeshBasicMaterial({ color: 0xfff099 });
+      const fg = new THREE.Group();
+      fg.position.set(radius * 0.38, 0.2, -radius * 0.24);
+      g.add(fg);
+
+      const petalGeo = new THREE.SphereGeometry(0.28, 8, 6);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const p = new THREE.Mesh(petalGeo, petalMat);
+        p.position.set(Math.cos(a) * 0.34, 0.06, Math.sin(a) * 0.34);
+        p.scale.set(1.2, 0.5, 0.8);
+        p.rotation.y = -a;
+        fg.add(p);
+      }
+      const center = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), centerMat);
+      center.position.y = 0.12;
+      fg.add(center);
+    }
+
+    this._createMirrorGroup(g, 0.24);
+
+    this.staticColliders.push({
+      kind: 'cylinder',
+      x: cx,
+      z: cz,
+      yMin: -0.4,
+      yMax: this.waterY + 0.19,
+      r: radius
+    });
+  }
+
+  _addCloudGazebo(cx, cy, cz) {
+    const pillarMat = new THREE.MeshToonMaterial({ color: 0xe6eff8 });
+    const roofMat = new THREE.MeshToonMaterial({ color: 0x769ec4 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xfff0a8 });
+
+    const g = new THREE.Group();
+    g.position.set(cx, cy, cz);
+    this.scene.add(g);
+
+    const offsets = [
+      [-2.4, -2.4],
+      [2.4, -2.4],
+      [-2.4, 2.4],
+      [2.4, 2.4]
+    ];
+    for (const [ox, oz] of offsets) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 3.4, 10), pillarMat);
+      p.position.set(ox, 1.7, oz);
+      g.add(p);
+      this.staticColliders.push({
+        kind: 'cylinder',
+        x: cx + ox,
+        z: cz + oz,
+        yMin: cy,
+        yMax: cy + 3.4,
+        r: 0.32
+      });
+    }
+
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 4.1, 0.38, 8), roofMat);
+    roof.position.y = 3.55;
+    g.add(roof);
+
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(2.9, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      roofMat
+    );
+    dome.position.y = 3.7;
+    g.add(dome);
+
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), glowMat);
+    lantern.position.y = 3.1;
+    g.add(lantern);
+
+    this._createMirrorGroup(g, 0.25);
+
+    this.staticColliders.push({
+      kind: 'cylinder',
+      x: cx,
+      z: cz,
+      yMin: cy + 3.35,
+      yMax: cy + 3.9,
+      r: 4.0
+    });
+  }
+
+  _buildScatteredLandmarks() {
+    const islands = [
+      { x: -48, z: -42, rx: 10.5, ry: 2.2, rz: 10.0, gazebo: true },
+      { x: 96, z: -64, rx: 9.5, ry: 2.0, rz: 9.5, lantern: true },
+      { x: -115, z: 74, rx: 11.0, ry: 2.3, rz: 10.5, gazebo: true },
+      { x: 110, z: 108, rx: 10.0, ry: 2.1, rz: 9.5, lantern: true },
+      { x: 18, z: -158, rx: 11.5, ry: 2.4, rz: 11.0, gazebo: true },
+      { x: -172, z: -92, rx: 9.5, ry: 2.0, rz: 9.5, lantern: true },
+      { x: 188, z: -18, rx: 10.5, ry: 2.2, rz: 10.5, lantern: true },
+      { x: -24, z: 168, rx: 11.0, ry: 2.2, rz: 10.0, gazebo: true }
+    ];
+
+    for (const isl of islands) {
+      this._addCloudPlatform(isl.x, -0.35, isl.z, isl.rx, isl.ry, isl.rz);
+      const topY = isl.ry - 0.35;
+      if (isl.gazebo) {
+        this._addCloudGazebo(isl.x, topY, isl.z);
+      } else if (isl.lantern) {
+        this._addLanternPillar(isl.x - 3.6, topY, isl.z - 2.4, 3.2);
+        this._addLanternPillar(isl.x + 3.6, topY, isl.z + 2.4, 3.2);
+      }
+    }
+
+    const lilySpots = [
+      [-16, -24, 3.2, true, 0xffa6cb],
+      [-28, -32, 2.8, false, 0xffffff],
+      [42, -32, 3.4, true, 0xffffff],
+      [68, -48, 3.0, false, 0xffffff],
+      [-58, 38, 3.6, true, 0xa8e6ff],
+      [-86, 56, 3.1, false, 0xffffff],
+      [54, 52, 3.3, true, 0xffd2e5],
+      [82, 82, 3.0, false, 0xffffff],
+      [-12, 88, 3.5, true, 0xffffff],
+      [14, -92, 3.4, true, 0xb8f0ff],
+      [135, -14, 3.2, false, 0xffffff],
+      [-128, -68, 3.4, true, 0xffb3d1]
+    ];
+    for (const [lx, lz, lr, hasFlower, col] of lilySpots) {
+      this._addWaterLilyPad(lx, lz, lr, hasFlower, col);
+    }
+
+    const stairSets = [
+      { bx: 96, bz: -64 },
+      { bx: 188, bz: -18 }
+    ];
+    for (const st of stairSets) {
+      for (let i = 0; i < 4; i++) {
+        const ang = i * 1.15;
+        const sx = st.bx + Math.cos(ang) * (9.5 + i * 2.2);
+        const sz = st.bz + Math.sin(ang) * (9.5 + i * 2.2);
+        const sy = 3.8 + i * 3.4;
+        this._addCloudPlatform(sx, sy, sz, 3.6, 1.35, 3.6);
+      }
+    }
+
+    this._addLanternPillar(-8.0, 0.0, 8.0, 2.6);
+  }
+
+  _buildCoins() {
+    const regularSpots = [
+      { id: 'rain_coin_0', x: -48, y: 6.2, z: -42 },
+      { id: 'rain_coin_1', x: -115, y: 6.3, z: 74 },
+      { id: 'rain_coin_2', x: 18, y: 6.4, z: -158 },
+      { id: 'rain_coin_3', x: -24, y: 6.2, z: 168 },
+      { id: 'rain_coin_4', x: 96, y: 2.9, z: -64 },
+      { id: 'rain_coin_5', x: 110, y: 3.0, z: 108 },
+      { id: 'rain_coin_6', x: -172, y: 2.9, z: -92 },
+      { id: 'rain_coin_7', x: 188, y: 3.0, z: -18 },
+      { id: 'rain_coin_8', x: -16, y: 1.3, z: -24 },
+      { id: 'rain_coin_9', x: 42, y: 1.3, z: -32 },
+      { id: 'rain_coin_10', x: -58, y: 1.3, z: 38 },
+      { id: 'rain_coin_11', x: 54, y: 1.3, z: 52 }
+    ];
+
+    const coinReflMat = this._getMirrorMaterial(0xffd84d, 0.25, THREE.BackSide);
+    regularSpots.forEach((sp, idx) => {
+      const basePos = new THREE.Vector3(sp.x, sp.y, sp.z);
+      const mesh = new THREE.Mesh(this.coinGeo, this.coinMat);
+      mesh.position.copy(basePos);
+      this.scene.add(mesh);
+
+      const reflMesh = new THREE.Mesh(this.coinGeo, coinReflMat);
+      reflMesh.position.set(sp.x, -sp.y, sp.z);
+      reflMesh.scale.set(1, -1, 1);
+      reflMesh.renderOrder = -2;
+      this.scene.add(reflMesh);
+
+      this.skyCoins.push({
+        id: sp.id,
+        mesh,
+        reflMesh,
+        basePos,
+        phase: idx * 0.7,
+        collecting: false,
+        collectAge: 0
+      });
+    });
+
+    const transparentSpots = [
+      { id: 'rain_tcoin_0', x: -8, y: 1.1, z: -10 },
+      { id: 'rain_tcoin_1', x: 34, y: 1.1, z: 24 },
+      { id: 'rain_tcoin_2', x: 14, y: 1.1, z: -92 },
+      { id: 'rain_tcoin_3', x: -12, y: 1.1, z: 88 },
+      { id: 'rain_tcoin_4', x: 135, y: 1.1, z: -14 },
+      { id: 'rain_tcoin_5', x: -128, y: 1.1, z: -68 },
+      { id: 'rain_tcoin_6', x: 96 + Math.cos(3.45) * 16.1, y: 16.4, z: -64 + Math.sin(3.45) * 16.1 },
+      { id: 'rain_tcoin_7', x: 188 + Math.cos(3.45) * 16.1, y: 16.4, z: -18 + Math.sin(3.45) * 16.1 }
+    ];
+
+    const tCoinReflMat = this._getMirrorMaterial(0xbef6ff, 0.22, THREE.BackSide);
+    transparentSpots.forEach((sp, idx) => {
+      const basePos = new THREE.Vector3(sp.x, sp.y, sp.z);
+      const group = new THREE.Group();
+      group.position.copy(basePos);
+      const mesh = new THREE.Mesh(this.coinGeo, this.transparentCoinMat);
+      group.add(mesh);
+      const glow = new THREE.Sprite(this.transparentGlowMat);
+      glow.scale.set(2.0, 2.0, 1);
+      group.add(glow);
+      group.visible = false;
+      this.scene.add(group);
+
+      const reflMesh = new THREE.Mesh(this.coinGeo, tCoinReflMat);
+      reflMesh.position.set(sp.x, -sp.y, sp.z);
+      reflMesh.scale.set(1, -1, 1);
+      reflMesh.renderOrder = -2;
+      reflMesh.visible = false;
+      this.scene.add(reflMesh);
+
+      this.transparentCoins.push({
+        id: sp.id,
+        group,
+        mesh,
+        reflMesh,
+        basePos,
+        phase: idx * 0.85,
+        collecting: false,
+        collectAge: 0
+      });
+    });
+  }
+
+  _buildWaterEffects() {
+    this.rippleGeo = new THREE.RingGeometry(0.22, 0.34, 20);
+    this.rippleGeo.rotateX(-Math.PI / 2);
+
+    for (let i = 0; i < 36; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xe8f7ff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(this.rippleGeo, mat);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.ripples.push({ mesh, mat, active: false, age: 0, life: 0.9, maxScale: 3.0 });
+    }
+
+    const splashGeo = new THREE.SphereGeometry(0.09, 5, 4);
+    for (let i = 0; i < 24; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xffffff : 0xbdeeff,
+        transparent: true,
+        opacity: 0
+      });
+      const mesh = new THREE.Mesh(splashGeo, mat);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.splashes.push({
+        mesh,
+        mat,
+        active: false,
+        age: 0,
+        life: 0.44,
+        vx: 0,
+        vy: 0,
+        vz: 0
+      });
+    }
+  }
+
+  _buildRainSystem() {
+    this.rainCount = 960;
+    this.rainBoxHalf = 50.0;
+    this.rainTopY = 34.0;
+    this.rainBottomY = 0.0;
+
+    const positions = new Float32Array(this.rainCount * 6);
+    for (let i = 0; i < this.rainCount; i++) {
+      const rx = (Math.random() * 2 - 1) * this.rainBoxHalf;
+      const rz = (Math.random() * 2 - 1) * this.rainBoxHalf;
+      const ry = Math.random() * this.rainTopY;
+      const speed = 23.0 + Math.random() * 8.5;
+      const len = 1.6 + Math.random() * 0.85;
+
+      this.rainDrops.push({ x: rx, y: ry, z: rz, speed, len });
+
+      const idx = i * 6;
+      positions[idx] = rx;
+      positions[idx + 1] = ry;
+      positions[idx + 2] = rz;
+      positions[idx + 3] = rx;
+      positions[idx + 4] = ry - len;
+      positions[idx + 5] = rz;
+    }
+
+    this.rainGeo = new THREE.BufferGeometry();
+    this.rainGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const rainMat = new THREE.LineBasicMaterial({
+      color: 0xdceeff,
+      transparent: true,
+      opacity: 0.64
+    });
+    this.rainMesh = new THREE.LineSegments(this.rainGeo, rainMat);
+    this.rainMesh.frustumCulled = false;
+    this.scene.add(this.rainMesh);
+  }
+
+  _syncSinglePlayerReflection(key, playerObj, visible) {
+    let entry = this.reflectionPool.get(key);
+    if (!entry && playerObj) {
+      const root = new THREE.Group();
+      root.scale.set(1, -1, 1);
+      root.renderOrder = -2;
+
+      const bodyPivot = new THREE.Group();
+      root.add(bodyPivot);
+
+      const rollHolder = new THREE.Group();
+      bodyPivot.add(rollHolder);
+
+      const geo = new THREE.SphereGeometry(playerObj.radius, 28, 24);
+      const mat = new THREE.MeshBasicMaterial({
+        map: playerObj.faceTexture,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.BackSide,
+        stencilWrite: true,
+        stencilRef: 1,
+        stencilFunc: THREE.EqualStencilFunc
+      });
+
+      const sphere = new THREE.Mesh(geo, mat);
+      sphere.rotation.y = -Math.PI / 2;
+      rollHolder.add(sphere);
+
+      this.scene.add(root);
+      entry = { root, bodyPivot, rollHolder, mat };
+      this.reflectionPool.set(key, entry);
+    }
+
+    if (!entry) return;
+
+    if (!visible || !playerObj || playerObj.position.y < -0.5) {
+      entry.root.visible = false;
+      return;
+    }
+
+    if (entry.mat.map !== playerObj.faceTexture) {
+      entry.mat.map = playerObj.faceTexture;
+      entry.mat.needsUpdate = true;
+    }
+
+    entry.root.visible = true;
+    const xzScale = 1 / Math.sqrt(playerObj.squashY);
+    entry.bodyPivot.scale.set(xzScale, playerObj.squashY, xzScale);
+
+    const bottomOffset = (playerObj.squashY - 1.0) * playerObj.radius * 0.65;
+    entry.root.position.set(
+      playerObj.position.x,
+      -(playerObj.position.y + bottomOffset),
+      playerObj.position.z
+    );
+    entry.rollHolder.quaternion.copy(playerObj.rollQuat);
+  }
+
+  syncReflections(localPlayer, remotePlayer, isPartnerHere) {
+    this._syncSinglePlayerReflection('local', localPlayer, true);
+    this._syncSinglePlayerReflection('remote', remotePlayer, !!(remotePlayer && isPartnerHere));
+  }
+
+  _spawnRipple(wx, wz, maxScale = 2.8, life = 0.85, baseOpacity = 0.65) {
+    for (const r of this.ripples) {
+      if (!r.active) {
+        r.active = true;
+        r.age = 0;
+        r.life = life;
+        r.maxScale = maxScale;
+        r.baseOpacity = baseOpacity;
+        r.mesh.position.set(wx, this.waterY + 0.025, wz);
+        r.mesh.scale.setScalar(0.45);
+        r.mesh.visible = true;
+        r.mat.opacity = baseOpacity;
+        return;
+      }
+    }
+  }
+
+  _spawnSplashBurst(wx, wz) {
+    let spawned = 0;
+    for (const s of this.splashes) {
+      if (!s.active) {
+        s.active = true;
+        s.age = 0;
+        s.life = 0.36 + Math.random() * 0.14;
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 1.35 + Math.random() * 1.45;
+        s.vx = Math.cos(ang) * spd;
+        s.vy = 2.6 + Math.random() * 1.6;
+        s.vz = Math.sin(ang) * spd;
+        s.mesh.position.set(wx, this.waterY + 0.06, wz);
+        s.mesh.visible = true;
+        s.mat.opacity = 0.9;
+        spawned++;
+        if (spawned >= 4) break;
+      }
+    }
+  }
+
+  _checkWalkerInWater(pos, prevPos, hasPrev, dt, cooldownKey) {
+    if (!pos) return false;
+    if (this._isInsideBoundary(pos.x, pos.z, 0) && pos.y >= 0.0 && pos.y <= 1.05) {
+      if (this[cooldownKey] > 0) {
+        this[cooldownKey] -= dt;
+      }
+      if (hasPrev && this[cooldownKey] <= 0) {
+        const moved = Math.hypot(pos.x - prevPos.x, pos.z - prevPos.z);
+        if (moved > 0.025) {
+          this[cooldownKey] = 0.16;
+          this._spawnRipple(pos.x, pos.z, 2.6, 0.75, 0.68);
+          this._spawnSplashBurst(pos.x, pos.z);
+        }
+      }
+      prevPos.copy(pos);
+      return true;
+    }
+
+    prevPos.copy(pos);
+    return false;
+  }
+
+  getStartPosition(playerRadius = 0.6) {
+    return new THREE.Vector3(this.startPos.x, this.floorY + playerRadius, this.startPos.z);
+  }
+
+  isPlayerInExitLight(playerPos) {
+    if (!playerPos) return false;
+    const dx = playerPos.x - this.exitPoint.x;
+    const dz = playerPos.z - this.exitPoint.z;
+    return Math.hypot(dx, dz) <= this.exitTriggerRadius && playerPos.y >= -0.5 && playerPos.y <= 5.5;
+  }
+
+  resetCoins() {
+    this.collectedCoins.clear();
+    this.collectedTransparentCoins.clear();
+    for (const c of this.skyCoins) {
+      c.collecting = false;
+      c.collectAge = 0;
+      c.mesh.scale.setScalar(1.0);
+      c.mesh.position.copy(c.basePos);
+      c.mesh.visible = true;
+      if (c.reflMesh) {
+        c.reflMesh.scale.set(1, -1, 1);
+        c.reflMesh.position.set(c.basePos.x, -c.basePos.y, c.basePos.z);
+        c.reflMesh.visible = true;
+      }
+    }
+    for (const tc of this.transparentCoins) {
+      tc.collecting = false;
+      tc.collectAge = 0;
+      tc.group.scale.setScalar(1.0);
+      tc.group.position.copy(tc.basePos);
+      tc.group.visible = false;
+      if (tc.reflMesh) {
+        tc.reflMesh.scale.set(1, -1, 1);
+        tc.reflMesh.position.set(tc.basePos.x, -tc.basePos.y, tc.basePos.z);
+        tc.reflMesh.visible = false;
+      }
+    }
+  }
+
+  _resolveEllipsoidCollider(pos, vel, radius, col) {
+    const dx = pos.x - col.cx;
+    const dy = pos.y - col.cy;
+    const dz = pos.z - col.cz;
+    const maxR = Math.max(col.rx, col.ry, col.rz) + radius;
+    if (dx * dx + dy * dy + dz * dz > maxR * maxR) {
+      return { hitGround: false, hardLandingVn: 0 };
+    }
+
+    const k0 = Math.sqrt(
+      (dx / col.rx) * (dx / col.rx) +
+      (dy / col.ry) * (dy / col.ry) +
+      (dz / col.rz) * (dz / col.rz)
+    );
+    if (k0 < 0.0001) return { hitGround: false, hardLandingVn: 0 };
+
+    const sx = dx / k0;
+    const sy = dy / k0;
+    const sz = dz / k0;
+
+    const nxRaw = dx / (col.rx * col.rx);
+    const nyRaw = dy / (col.ry * col.ry);
+    const nzRaw = dz / (col.rz * col.rz);
+    const nLen = Math.hypot(nxRaw, nyRaw, nzRaw) || 1;
+    const nx = nxRaw / nLen;
+    const ny = nyRaw / nLen;
+    const nz = nzRaw / nLen;
+
+    const distSurf = Math.hypot(dx - sx, dy - sy, dz - sz);
+    const pen = k0 >= 1.0 ? (distSurf < radius ? radius - distSurf : 0) : radius + distSurf;
+    if (pen <= 0) return { hitGround: false, hardLandingVn: 0 };
+
+    pos.x += nx * pen;
+    pos.y += ny * pen;
+    pos.z += nz * pen;
+
+    let hardLandingVn = 0;
+    const vn = vel.x * nx + vel.y * ny + vel.z * nz;
+    if (vn < 0) {
+      if (ny > 0.45 && vn < hardLandingVn) hardLandingVn = vn;
+      vel.x -= nx * vn;
+      vel.y -= ny * vn;
+      vel.z -= nz * vn;
+    }
+
+    return { hitGround: ny > 0.45, hardLandingVn };
+  }
+
+  resolveCollisions(pos, vel, radius) {
+    let hitGround = false;
+    let hardLandingVn = 0;
+
+    if (this._isInsideBoundary(pos.x, pos.z, 0.5)) {
+      if (pos.y - radius <= this.floorY && pos.y >= this.floorY - 1.5 && vel.y <= 3.5) {
+        if (vel.y < hardLandingVn) hardLandingVn = vel.y;
+        pos.y = this.floorY + radius;
+        if (vel.y < 0) vel.y = 0;
+        hitGround = true;
+      }
+    }
+
+    for (const col of this.rimColliders) {
+      const dx = pos.x - col.cx;
+      const dz = pos.z - col.cz;
+      if (dx * dx + dz * dz > 20 * 20) continue;
+      const res = this._resolveEllipsoidCollider(pos, vel, radius, col);
+      if (res.hitGround) hitGround = true;
+      if (res.hardLandingVn < hardLandingVn) hardLandingVn = res.hardLandingVn;
+    }
+
+    for (const col of this.staticColliders) {
+      if (col.kind === 'cylinder') {
+        if (pos.y + radius <= col.yMin || pos.y - radius >= col.yMax) continue;
+        const dx = pos.x - col.x;
+        const dz = pos.z - col.z;
+        const horizDist = Math.hypot(dx, dz);
+        if (horizDist >= col.r + radius) continue;
+
+        if (pos.y >= col.yMax - 0.85 && vel.y <= 3.5 && horizDist < col.r + radius * 0.88) {
+          pos.y = col.yMax + radius;
+          if (vel.y < hardLandingVn) hardLandingVn = vel.y;
+          if (vel.y < 0) vel.y = 0;
+          hitGround = true;
+          continue;
+        }
+
+        const nx = horizDist > 0.0001 ? dx / horizDist : 0;
+        const nz = horizDist > 0.0001 ? dz / horizDist : 1;
+        const pen = col.r + radius - horizDist;
+        if (pen > 0) {
+          pos.x += nx * pen;
+          pos.z += nz * pen;
+          const vn = vel.x * nx + vel.z * nz;
+          if (vn < 0) {
+            vel.x -= nx * vn;
+            vel.z -= nz * vn;
+          }
+        }
+      } else if (col.kind === 'ellipsoid') {
+        const res = this._resolveEllipsoidCollider(pos, vel, radius, col);
+        if (res.hitGround) hitGround = true;
+        if (res.hardLandingVn < hardLandingVn) hardLandingVn = res.hardLandingVn;
+      }
+    }
+
+    return { hitGround, hardLandingVn };
+  }
+
+  _updateCoinList(list, collectedSet, dt, playerPos, playerRadius, visibleFlag, canCollect, isGroup) {
+    let got = 0;
+    const hitDist = playerRadius + 0.98;
+    const hitDistSq = hitDist * hitDist;
+
+    for (const coin of list) {
+      const targetObj = isGroup ? coin.group : coin.mesh;
+      const reflObj = coin.reflMesh;
+      if (coin.collecting) {
+        coin.collectAge += dt;
+        const t = coin.collectAge / 0.34;
+        if (t >= 1.0) {
+          coin.collecting = false;
+          targetObj.visible = false;
+          targetObj.scale.setScalar(1.0);
+          targetObj.position.y = coin.basePos.y;
+          if (reflObj) reflObj.visible = false;
+        } else {
+          targetObj.visible = visibleFlag;
+          const curY = coin.basePos.y + Math.sin(t * Math.PI * 0.5) * 1.45;
+          targetObj.position.y = curY;
+          coin.mesh.rotation.y += dt * 16.0;
+          const sc = t < 0.25
+            ? THREE.MathUtils.lerp(1.0, 1.35, t / 0.25)
+            : THREE.MathUtils.lerp(1.35, 0.0, (t - 0.25) / 0.75);
+          const safeSc = Math.max(0.001, sc);
+          targetObj.scale.setScalar(safeSc);
+          if (reflObj) {
+            reflObj.visible = visibleFlag;
+            reflObj.position.y = -curY;
+            reflObj.rotation.y = coin.mesh.rotation.y;
+            reflObj.scale.set(safeSc, -safeSc, safeSc);
+          }
+        }
+        continue;
+      }
+
+      if (!visibleFlag || collectedSet.has(coin.id)) {
+        targetObj.visible = false;
+        if (reflObj) reflObj.visible = false;
+        continue;
+      }
+
+      targetObj.visible = true;
+      const bob = Math.sin(this.time * 2.5 + coin.phase) * 0.14;
+      const curY = coin.basePos.y + bob;
+      targetObj.position.y = curY;
+      coin.mesh.rotation.y = this.time * 2.2 + coin.phase;
+      targetObj.scale.setScalar(1.0);
+      if (reflObj) {
+        reflObj.visible = true;
+        reflObj.position.y = -curY;
+        reflObj.rotation.y = coin.mesh.rotation.y;
+        reflObj.scale.set(1, -1, 1);
+      }
+
+      if (canCollect && playerPos) {
+        const dx = playerPos.x - coin.basePos.x;
+        const dy = playerPos.y - curY;
+        const dz = playerPos.z - coin.basePos.z;
+        if (dx * dx + dy * dy + dz * dz <= hitDistSq) {
+          coin.collecting = true;
+          coin.collectAge = 0;
+          collectedSet.add(coin.id);
+          got++;
+        }
+      }
+    }
+    return got;
+  }
+
+  update(dt, playerPos, partnerPos, isSunglassesOn, canCollect, playerRadius = 0.6) {
+    this.time += dt;
+    this.skyDome.position.copy(playerPos);
+    this.overheadGroup.position.set(playerPos.x, 0, playerPos.z);
+
+    if (this.exitRingMat) {
+      const pulse = 1.0 + Math.sin(this.time * 2.2) * 0.06;
+      this.exitRing.scale.setScalar(pulse);
+      this.exitRingMat.opacity = 0.58 + Math.sin(this.time * 2.2) * 0.16;
+    }
+    if (this.exitInnerBeamMat) {
+      this.exitInnerBeamMat.opacity = 0.24 + Math.sin(this.time * 1.8) * 0.05;
+    }
+    if (this.exitReflInnerMat) {
+      this.exitReflInnerMat.opacity = 0.18 + Math.sin(this.time * 1.8) * 0.04;
+    }
+    for (const d of this.lightDust) {
+      d.y += d.speed * dt;
+      if (d.y > 14.0) d.y -= 14.0;
+      const a = d.ang + this.time * 0.45;
+      d.mesh.position.set(Math.cos(a) * d.rad, d.y, Math.sin(a) * d.rad);
+      d.mesh.rotation.y = this.time * 2.0;
+    }
+
+    this._ambientRippleTimer += dt;
+    if (this._ambientRippleTimer >= 0.085) {
+      this._ambientRippleTimer = 0;
+      const rx = playerPos.x + (Math.random() * 2 - 1) * 28.0;
+      const rz = playerPos.z + (Math.random() * 2 - 1) * 28.0;
+      const distExit = Math.hypot(rx - this.exitPoint.x, rz - this.exitPoint.z);
+      if (distExit > this.exitLightRadius && this._isInsideBoundary(rx, rz, -2.0)) {
+        this._spawnRipple(rx, rz, 1.9, 0.85, 0.42);
+      }
+    }
+
+    this._hasPrevLocal = this._checkWalkerInWater(
+      playerPos,
+      this._prevLocalPos,
+      this._hasPrevLocal,
+      dt,
+      '_splashCooldownLocal'
+    );
+    this._hasPrevPartner = this._checkWalkerInWater(
+      partnerPos,
+      this._prevPartnerPos,
+      this._hasPrevPartner,
+      dt,
+      '_splashCooldownPartner'
+    );
+
+    for (const r of this.ripples) {
+      if (!r.active) continue;
+      r.age += dt;
+      const t = r.age / r.life;
+      if (t >= 1) {
+        r.active = false;
+        r.mesh.visible = false;
+      } else {
+        const s = 0.45 + t * r.maxScale;
+        r.mesh.scale.setScalar(s);
+        r.mat.opacity = (r.baseOpacity || 0.6) * (1 - t);
+      }
+    }
+
+    for (const s of this.splashes) {
+      if (!s.active) continue;
+      s.age += dt;
+      const t = s.age / s.life;
+      if (t >= 1) {
+        s.active = false;
+        s.mesh.visible = false;
+      } else {
+        s.vy -= 14.0 * dt;
+        s.mesh.position.x += s.vx * dt;
+        s.mesh.position.y += s.vy * dt;
+        s.mesh.position.z += s.vz * dt;
+        s.mat.opacity = 0.9 * (1 - t);
+      }
+    }
+
+    const posArr = this.rainGeo.attributes.position.array;
+    const half = this.rainBoxHalf;
+    const spanXZ = half * 2;
+    const exitSq = this.exitLightRadius * this.exitLightRadius;
+
+    for (let i = 0; i < this.rainCount; i++) {
+      const drop = this.rainDrops[i];
+      drop.y -= drop.speed * dt;
+      if (drop.y < this.rainBottomY) {
+        drop.y += this.rainTopY;
+      }
+
+      if (drop.x < playerPos.x - half) drop.x += spanXZ;
+      else if (drop.x > playerPos.x + half) drop.x -= spanXZ;
+      if (drop.z < playerPos.z - half) drop.z += spanXZ;
+      else if (drop.z > playerPos.z + half) drop.z -= spanXZ;
+
+      const idx = i * 6;
+      const exDx = drop.x - this.exitPoint.x;
+      const exDz = drop.z - this.exitPoint.z;
+      if (exDx * exDx + exDz * exDz <= exitSq) {
+        posArr[idx] = drop.x;
+        posArr[idx + 1] = -999;
+        posArr[idx + 2] = drop.z;
+        posArr[idx + 3] = drop.x;
+        posArr[idx + 4] = -999;
+        posArr[idx + 5] = drop.z;
+      } else {
+        posArr[idx] = drop.x;
+        posArr[idx + 1] = drop.y;
+        posArr[idx + 2] = drop.z;
+        posArr[idx + 3] = drop.x;
+        posArr[idx + 4] = Math.max(this.waterY, drop.y - drop.len);
+        posArr[idx + 5] = drop.z;
+      }
+    }
+    this.rainGeo.attributes.position.needsUpdate = true;
+
+    let gotSky = 0;
+    gotSky += this._updateCoinList(
+      this.skyCoins,
+      this.collectedCoins,
+      dt,
+      playerPos,
+      playerRadius,
+      true,
+      canCollect,
+      false
+    );
+    gotSky += this._updateCoinList(
+      this.transparentCoins,
+      this.collectedTransparentCoins,
+      dt,
+      playerPos,
+      playerRadius,
+      isSunglassesOn,
+      canCollect,
+      true
+    );
+
+    const fellOut = playerPos.y < -16.0;
+
+    return { gotSky, fellOut };
+  }
+
+  getShadowGroundInfo(px, py, pz) {
+    let bestY = null;
+    let bestNormal = this._tmpNormal;
+
+    if (this._isInsideBoundary(px, pz, 0.2) && this.floorY <= py + 0.35) {
+      bestY = this.floorY;
+      bestNormal.set(0, 1, 0);
+    }
+
+    for (const col of this.rimColliders) {
+      const dx = px - col.cx;
+      const dz = pz - col.cz;
+      if (dx * dx + dz * dz > 16 * 16) continue;
+      const nx = dx / col.rx;
+      const nz = dz / col.rz;
+      const sq = nx * nx + nz * nz;
+      if (sq < 0.98) {
+        const ey = col.ry * Math.sqrt(1.0 - sq);
+        const surfY = col.cy + ey;
+        if (surfY <= py + 0.35 && (bestY === null || surfY > bestY)) {
+          bestY = surfY;
+          bestNormal.set(dx / (col.rx * col.rx), ey / (col.ry * col.ry), dz / (col.rz * col.rz)).normalize();
+        }
+      }
+    }
+
+    for (const col of this.staticColliders) {
+      if (col.kind === 'cylinder') {
+        if (Math.hypot(px - col.x, pz - col.z) <= col.r && col.yMax <= py + 0.35 && (bestY === null || col.yMax > bestY)) {
+          bestY = col.yMax;
+          bestNormal.set(0, 1, 0);
+        }
+      } else if (col.kind === 'ellipsoid') {
+        const ex = px - col.cx;
+        const ez = pz - col.cz;
+        const nx = ex / col.rx;
+        const nz = ez / col.rz;
+        const sq = nx * nx + nz * nz;
+        if (sq < 0.98) {
+          const ey = col.ry * Math.sqrt(1.0 - sq);
+          const surfY = col.cy + ey;
+          if (surfY <= py + 0.35 && (bestY === null || surfY > bestY)) {
+            bestY = surfY;
+            bestNormal.set(ex / (col.rx * col.rx), ey / (col.ry * col.ry), ez / (col.rz * col.rz)).normalize();
+          }
+        }
+      }
+    }
+
+    if (bestY === null) return null;
+    return { y: bestY, normal: bestNormal };
+  }
+}

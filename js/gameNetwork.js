@@ -125,9 +125,11 @@ Object.assign(MaimaiGame.prototype, {
             ? 'castle'
             : data.ar === 'giant_island'
               ? 'giant_island'
-              : data.ar === 'mini_skySlider'
-                ? 'mini_skySlider'
-                : 'sky';
+              : data.ar === 'rain_land'
+                ? 'rain_land'
+                : data.ar === 'mini_skySlider'
+                  ? 'mini_skySlider'
+                  : 'sky';
         this.remoteArea = hostArea;
 
         if (hostArea === 'castle') {
@@ -152,6 +154,17 @@ Object.assign(MaimaiGame.prototype, {
           const spawnPos = data.hp
             ? new THREE.Vector3(data.hp[0] + 1.4, data.hp[1] + 1.0, data.hp[2])
             : this.giantIsland.getStartPosition(this.player.radius);
+          this.player.resetTo(spawnPos);
+          this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
+        } else if (hostArea === 'rain_land') {
+          this.currentArea = 'rain_land';
+          this.sound.setBgmMode('rain_land');
+          this.ui.hideSliderTimer();
+          this.player.setScene(this.rainLand.scene);
+          if (this.remotePlayer) this.remotePlayer.setScene(this.rainLand.scene);
+          const spawnPos = data.hp
+            ? new THREE.Vector3(data.hp[0] + 1.4, Math.max(this.rainLand.floorY + this.player.radius, data.hp[1]), data.hp[2])
+            : this.rainLand.getStartPosition(this.player.radius);
           this.player.resetTo(spawnPos);
           this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
         } else if (hostArea === 'mini_skySlider') {
@@ -188,17 +201,19 @@ Object.assign(MaimaiGame.prototype, {
               ? 'castle'
               : data.ar === 'giant_island'
                 ? 'giant_island'
-                : data.ar === 'mini_skySlider'
-                  ? 'mini_skySlider'
-                  : data.ar === 'mini_flyContest'
-                    ? 'mini_flyContest'
-                    : data.ar === 'mini_pinball'
-                      ? 'mini_pinball'
-                      : data.ar === 'mini_giantRace'
-                        ? 'mini_giantRace'
-                        : data.ar === 'mini_hideSeek'
-                          ? 'mini_hideSeek'
-                          : 'sky';
+                : data.ar === 'rain_land'
+                  ? 'rain_land'
+                  : data.ar === 'mini_skySlider'
+                    ? 'mini_skySlider'
+                    : data.ar === 'mini_flyContest'
+                      ? 'mini_flyContest'
+                      : data.ar === 'mini_pinball'
+                        ? 'mini_pinball'
+                        : data.ar === 'mini_giantRace'
+                          ? 'mini_giantRace'
+                          : data.ar === 'mini_hideSeek'
+                            ? 'mini_hideSeek'
+                            : 'sky';
         }
         if (this.remotePlayer) {
           this.remotePlayer.applyRemoteState(data);
@@ -307,6 +322,11 @@ Object.assign(MaimaiGame.prototype, {
     this.isTouchingGiantRed = false;
     this.isGiantRedAsking = false;
     this.giantRedTalkPhase = 0;
+    this.isTouchingRainCloud = false;
+    this.isTouchingRainExit = false;
+    this.isRainCloudAsking = false;
+    this.isRainExitAsking = false;
+    this.ui.hideDialogue();
     this.giantIntro.active = false;
 
     if (this.remoteArea === 'castle') {
@@ -337,6 +357,21 @@ Object.assign(MaimaiGame.prototype, {
       const target = new THREE.Vector3(
         rp.x,
         Math.max(groundY + this.player.radius + 0.5, rp.y + 1.5),
+        rp.z
+      );
+      this._syncWingsButtonAndEquip();
+      this.player.resetTo(target);
+      this.camLookTarget.set(target.x, target.y + 0.9, target.z);
+    } else if (this.remoteArea === 'rain_land') {
+      this.currentArea = 'rain_land';
+      this.sound.setBgmMode('rain_land');
+      this.ui.hideSliderTimer();
+      this.player.setScene(this.rainLand.scene);
+      this.remotePlayer.setScene(this.rainLand.scene);
+      const rp = this.remotePlayer.position;
+      const target = new THREE.Vector3(
+        rp.x,
+        Math.max(this.rainLand.floorY + this.player.radius + 0.2, rp.y + 1.2),
         rp.z
       );
       this._syncWingsButtonAndEquip();

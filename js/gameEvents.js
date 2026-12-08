@@ -344,6 +344,30 @@ Object.assign(MaimaiGame.prototype, {
     this.ui.hideDialogue();
   },
 
+  acceptRainLand() {
+    if (!this.isRainCloudAsking) return;
+    this.isRainCloudAsking = false;
+    this.ui.hideDialogue();
+    this._enterRainLand();
+  },
+
+  declineRainLand() {
+    this.isRainCloudAsking = false;
+    this.ui.hideDialogue();
+  },
+
+  acceptRainLandExit() {
+    if (!this.isRainExitAsking) return;
+    this.isRainExitAsking = false;
+    this.ui.hideDialogue();
+    this._exitRainLandToWorld();
+  },
+
+  declineRainLandExit() {
+    this.isRainExitAsking = false;
+    this.ui.hideDialogue();
+  },
+
   startBeanstalkCutscene() {
     if (this.beanstalkCutscene.active || this.currentArea !== 'sky') return;
     const garden = this.world.gardenIsland;

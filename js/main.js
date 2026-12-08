@@ -14,7 +14,7 @@ class MaimaiGame {
     this.isAtShopCounter = false;
     this.isShopAsking = false;
 
-    // エリア管理（'sky' | 'castle' | 'giant_island' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball' | 'mini_giantRace' | 'mini_hideSeek'）
+    // エリア管理（'sky' | 'castle' | 'giant_island' | 'rain_land' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball' | 'mini_giantRace' | 'mini_hideSeek'）
     this.currentArea = 'sky';
     this.remoteArea = 'sky';
     this.isAreaTransitioning = false;
@@ -52,14 +52,18 @@ class MaimaiGame {
       landPos: new THREE.Vector3()
     };
 
-    // NPCふれあい状態
+    // NPCふれあい・ポータル確認状態
     this.isTouchingHeart = false;
     this.isTouchingStar = false;
     this.isTouchingPurple = false;
     this.isTouchingPink = false;
     this.isTouchingTransparent = false;
+    this.isTouchingRainCloud = false;
+    this.isTouchingRainExit = false;
     this.isStarAsking = false;
     this.isPinkAsking = false;
+    this.isRainCloudAsking = false;
+    this.isRainExitAsking = false;
     this.pinkDialogueIndex = 0;
 
     // 豆の木イベントカットシーン状態
@@ -115,6 +119,7 @@ class MaimaiGame {
     this.world.gardenIsland.setBeanstalkGrown(!!this.ownedItems.beanstalk_grown);
     this.castleInterior = new CastleInterior();
     this.giantIsland = new GiantIsland();
+    this.rainLand = new RainLand();
     this.miniSkySlider = new MiniSkySlider();
     this.miniFlyContest = new MiniFlyContest();
     this.miniPinball = new MiniPinball();
@@ -160,6 +165,7 @@ class MaimaiGame {
   _getActiveScene() {
     if (this.currentArea === 'castle') return this.castleInterior.scene;
     if (this.currentArea === 'giant_island') return this.giantIsland.scene;
+    if (this.currentArea === 'rain_land') return this.rainLand.scene;
     if (this.currentArea === 'mini_skySlider') return this.miniSkySlider.scene;
     if (this.currentArea === 'mini_flyContest') return this.miniFlyContest.scene;
     if (this.currentArea === 'mini_pinball') return this.miniPinball.scene;
@@ -219,7 +225,11 @@ class MaimaiGame {
     this.isTouchingPurple = false;
     this.isTouchingPink = false;
     this.isTouchingTransparent = false;
+    this.isTouchingRainCloud = false;
+    this.isTouchingRainExit = false;
     this.isPinkAsking = false;
+    this.isRainCloudAsking = false;
+    this.isRainExitAsking = false;
     this.pinkDialogueIndex = 0;
 
     const isYellow = mode === 'guest';
@@ -242,6 +252,7 @@ class MaimaiGame {
     this.castleInterior.resetTransparentCoins();
     this.giantIsland.resetCoins();
     this.giantIsland.resetMaimais();
+    this.rainLand.resetCoins();
     this.world.gardenIsland.setBeanstalkGrown(!!this.ownedItems.beanstalk_grown);
     this.world.heartBuddy.reset();
     this.world.starBuddy.reset();
@@ -284,8 +295,12 @@ class MaimaiGame {
     this.isTouchingPurple = false;
     this.isTouchingPink = false;
     this.isTouchingTransparent = false;
+    this.isTouchingRainCloud = false;
+    this.isTouchingRainExit = false;
     this.isStarAsking = false;
     this.isPinkAsking = false;
+    this.isRainCloudAsking = false;
+    this.isRainExitAsking = false;
     this.pinkDialogueIndex = 0;
     this.isAtShopCounter = false;
     this.wingsDesired = false;
@@ -300,6 +315,7 @@ class MaimaiGame {
     this.castleInterior.resetTransparentCoins();
     this.giantIsland.resetCoins();
     this.giantIsland.resetMaimais();
+    this.rainLand.resetCoins();
     this.world.gardenIsland.setBeanstalkGrown(!!this.ownedItems.beanstalk_grown);
     this.world.heartBuddy.reset();
     this.world.starBuddy.reset();
@@ -322,6 +338,9 @@ class MaimaiGame {
     }
     if (this.currentArea === 'giant_island') {
       return this.giantIsland.getShadowGroundInfo(px, py, pz);
+    }
+    if (this.currentArea === 'rain_land') {
+      return this.rainLand.getShadowGroundInfo(px, py, pz);
     }
     if (this.currentArea === 'mini_skySlider') {
       return this.miniSkySlider.getShadowGroundInfo(px, py, pz);
@@ -388,6 +407,8 @@ class MaimaiGame {
           this.player.dropShadow.visible = false;
           if (this.remotePlayer) this.remotePlayer.dropShadow.visible = false;
         }
+      } else if (this.currentArea === 'rain_land') {
+        this.rainLand.syncReflections(this.player, this.remotePlayer, partnerHere);
       }
       this.ui.updateChatBubbles();
     } else if (!this.isPlaying) {
@@ -417,6 +438,8 @@ class MaimaiGame {
       this.isStarAsking ||
         this.isShopAsking ||
         this.isPinkAsking ||
+        this.isRainCloudAsking ||
+        this.isRainExitAsking ||
         this.isGiantRedAsking ||
         this.giantRaceResultTalk.active
     );
@@ -775,6 +798,7 @@ class MaimaiGame {
     this.camPitch = THREE.MathUtils.clamp(this.camPitch + camD.y * 0.0045, minPitch, 1.15);
 
     let giantRes = null;
+    let rainLandRes = null;
     if (this.currentArea === 'sky') {
       this.world.updateChunks(
         this.player.position,
@@ -792,6 +816,15 @@ class MaimaiGame {
         this.remoteGiantState,
         this.sound,
         !this.isRespawning && !this.isAreaTransitioning && !this.giantIntro.active
+      );
+    } else if (this.currentArea === 'rain_land') {
+      rainLandRes = this.rainLand.update(
+        dt,
+        this.player.position,
+        partnerHere ? this.remotePlayer.position : null,
+        this.player.hasSunglassesEquipped,
+        !this.isRespawning && !this.isAreaTransitioning,
+        this.player.radius
       );
     }
 
@@ -915,7 +948,10 @@ class MaimaiGame {
       if (!this.player.isRidingPartner) {
         const isGummyActive =
           !!this.ownedItems.superball_gummy &&
-          (this.currentArea === 'sky' || this.currentArea === 'castle' || this.currentArea === 'giant_island');
+          (this.currentArea === 'sky' ||
+            this.currentArea === 'castle' ||
+            this.currentArea === 'giant_island' ||
+            this.currentArea === 'rain_land');
 
         const moveRes = this.physics.stepMovement(
           this.player,
@@ -980,6 +1016,22 @@ class MaimaiGame {
               this.sendSe('land');
             }
           }
+        } else if (this.currentArea === 'rain_land') {
+          const hit = this.rainLand.resolveCollisions(
+            this.player.position,
+            this.player.velocity,
+            this.player.radius
+          );
+          if (hit.hitGround) {
+            this.player.isGrounded = true;
+            this.player.airJumpsLeft = this.player.getMaxAirJumps();
+            if (!wasGrounded && hit.hardLandingVn < -4.5) {
+              this.player.triggerSquash(0.66);
+              this.player.setExpression('land', 0.25);
+              this.sound.playLand();
+              this.sendSe('land');
+            }
+          }
         } else {
           this.physics.resolveWorldCollisions(
             this.player,
@@ -1017,6 +1069,50 @@ class MaimaiGame {
         this.remotePlayer.position.z
       );
       this.remotePlayer.updateRemoteVisuals(0, rShadow, this.player.position);
+    }
+
+    if (this.currentArea === 'rain_land') {
+      if (rainLandRes && rainLandRes.gotSky > 0) {
+        this.addSky(rainLandRes.gotSky);
+        this.sound.playCoin();
+        this.player.setExpression('happy', 0.45);
+      }
+
+      if (rainLandRes && rainLandRes.fellOut && !this.isRespawning && !this.isAreaTransitioning) {
+        this.isRespawning = true;
+        this.ui.setRespawnFlash(true);
+        this.sound.playRespawn();
+        this.sendSe('respawn');
+        setTimeout(() => {
+          const startPos = this.rainLand.getStartPosition(this.player.radius);
+          this.player.resetTo(startPos);
+          this.ui.setRespawnFlash(false);
+          this.isRespawning = false;
+        }, 240);
+      }
+
+      const inLight =
+        !this.isRespawning &&
+        !this.isAreaTransitioning &&
+        this.areaPortalCooldown <= 0 &&
+        this.rainLand.isPlayerInExitLight(this.player.position);
+
+      if (inLight) {
+        if (!this.isTouchingRainExit) {
+          this.isTouchingRainExit = true;
+          this.isRainExitAsking = true;
+          this.sound.playClick();
+          this.ui.showDialogue('レインランドから出る？', 0, 'narration', true, 'うん', 'またこんど');
+        }
+      } else {
+        if (this.isTouchingRainExit) {
+          this.isTouchingRainExit = false;
+        }
+        if (this.isRainExitAsking) {
+          this.isRainExitAsking = false;
+          this.ui.hideDialogue();
+        }
+      }
     }
 
     if (this.currentArea === 'giant_island') {
@@ -1102,6 +1198,41 @@ class MaimaiGame {
         this.player.setExpression('happy', 0.45);
       }
 
+      const inRainPuddle =
+        !this.isRespawning &&
+        !this.isAreaTransitioning &&
+        this.areaPortalCooldown <= 0 &&
+        this.world.rainCloud &&
+        this.world.rainCloud.isPlayerInCenterPuddle(this.player.position);
+
+      if (inRainPuddle) {
+        if (!this.isTouchingRainCloud) {
+          this.isTouchingRainCloud = true;
+          this.isRainCloudAsking = true;
+          this.isStarAsking = false;
+          this.isPinkAsking = false;
+          this.isShopAsking = false;
+          this.world.starBuddy.cancelAsking();
+          this.sound.playClick();
+          this.ui.showDialogue(
+            'このあまぐもはレインランドにつながっているようだ。\nレインランドへ行く？',
+            0,
+            'narration',
+            true,
+            'うん',
+            'またこんど'
+          );
+        }
+      } else {
+        if (this.isTouchingRainCloud) {
+          this.isTouchingRainCloud = false;
+        }
+        if (this.isRainCloudAsking) {
+          this.isRainCloudAsking = false;
+          this.ui.hideDialogue();
+        }
+      }
+
       if (this.player.hasSunglassesEquipped) {
         const transparentDist = this.player.position.distanceTo(this.world.transparentBuddy.group.position);
         if (touchedTransparent || transparentDist < 1.55) {
@@ -1109,6 +1240,7 @@ class MaimaiGame {
             this.isTouchingTransparent = true;
             this.isStarAsking = false;
             this.isPinkAsking = false;
+            this.isRainCloudAsking = false;
             this.world.starBuddy.cancelAsking();
             this.world.transparentBuddy.setExpression('surprised', 4.5);
             this.player.setExpression('happy', 1.2);
@@ -1129,6 +1261,7 @@ class MaimaiGame {
           this.isShopAsking = true;
           this.isStarAsking = false;
           this.isPinkAsking = false;
+          this.isRainCloudAsking = false;
           this.world.starBuddy.cancelAsking();
           this.sound.playHeartGreet();
           this.ui.showDialogue('いらっしゃい、買いたいものはある？', 0, 'angel', true, 'かいものする', 'またこんど');
@@ -1147,6 +1280,7 @@ class MaimaiGame {
           this.isTouchingHeart = true;
           this.isStarAsking = false;
           this.isPinkAsking = false;
+          this.isRainCloudAsking = false;
           this.world.starBuddy.cancelAsking();
           this.world.heartBuddy.setExpression('happy', 3.5);
           this.player.setExpression('happy', 1.2);
@@ -1164,6 +1298,7 @@ class MaimaiGame {
           this.isTouchingPurple = true;
           this.isStarAsking = false;
           this.isPinkAsking = false;
+          this.isRainCloudAsking = false;
           this.world.starBuddy.cancelAsking();
           this.world.purpleBuddy.setExpression('happy', 4.5);
           this.player.setExpression('happy', 1.4);
@@ -1186,6 +1321,7 @@ class MaimaiGame {
           this.isTouchingPink = true;
           this.isStarAsking = false;
           this.isPinkAsking = false;
+          this.isRainCloudAsking = false;
           this.world.starBuddy.cancelAsking();
           this.world.pinkBuddy.setExpression('happy', 4.5);
           this.player.setExpression('happy', 1.4);
@@ -1250,6 +1386,7 @@ class MaimaiGame {
             this.isTouchingStar = true;
             this.isStarAsking = true;
             this.isPinkAsking = false;
+            this.isRainCloudAsking = false;
             this.world.starBuddy.startAsking();
             this.player.setExpression('happy', 1.2);
             this.sound.playStarGreet();
@@ -1289,6 +1426,10 @@ class MaimaiGame {
     this.player.updateVisuals(dt, floorHidden ? null : shadowInfo);
     if (floorHidden && this.remotePlayer) {
       this.remotePlayer.dropShadow.visible = false;
+    }
+
+    if (this.currentArea === 'rain_land') {
+      this.rainLand.syncReflections(this.player, this.remotePlayer, partnerHere);
     }
 
     if (this.currentArea === 'castle') {

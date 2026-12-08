@@ -737,5 +737,111 @@ Object.assign(MaimaiGame.prototype, {
       this.ui.setRespawnFlash(false);
       this.isAreaTransitioning = false;
     }, 240);
+  },
+
+  _enterRainLand() {
+    if (this.isAreaTransitioning || this.currentArea === 'rain_land') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.isPinkAsking = false;
+    this.isStarAsking = false;
+    this.isShopAsking = false;
+    this.isRainCloudAsking = false;
+    this.isRainExitAsking = false;
+    this.isTouchingRainCloud = false;
+    this.isTouchingRainExit = false;
+    this.ui.hideDialogue();
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this.currentArea = 'rain_land';
+      this.sound.setBgmMode('rain_land');
+      this.ui.hideSliderTimer();
+      this.player.setScene(this.rainLand.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.rainLand.scene);
+      }
+
+      this._syncWingsButtonAndEquip();
+      const spawnPos = this.rainLand.getStartPosition(this.player.radius);
+      const lookYaw = Math.atan2(
+        this.rainLand.exitPoint.x - spawnPos.x,
+        this.rainLand.exitPoint.z - spawnPos.z
+      );
+      this.player.facingYaw = lookYaw;
+      this.player.resetTo(spawnPos);
+      this.camYaw = lookYaw + Math.PI;
+      this.camPitch = 0.28;
+      this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
+      this._updateCamera(1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 240);
+  },
+
+  _exitRainLandToWorld() {
+    if (this.isAreaTransitioning || this.currentArea !== 'rain_land') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.4;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.isRainCloudAsking = false;
+    this.isRainExitAsking = false;
+    this.isTouchingRainExit = false;
+    this.ui.hideDialogue();
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this.currentArea = 'sky';
+      this.sound.setBgmMode('default');
+      this.ui.hideSliderTimer();
+      this.player.setScene(this.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.scene);
+      }
+
+      const rainCloud = this.world.rainCloud;
+      const safePos = rainCloud
+        ? new THREE.Vector3(
+            rainCloud.position.x,
+            rainCloud.position.y + 1.15 + this.player.radius + 0.5,
+            rainCloud.position.z + 5.2
+          )
+        : new THREE.Vector3(100, 6.0, 63.2);
+
+      this.world.updateChunks(
+        safePos,
+        0.016,
+        this.gameMode === 'guest' && this.network.isConnected,
+        this.remoteHeartState,
+        this.remoteStarState,
+        this.remotePlayer && this.remoteArea === 'sky' ? this.remotePlayer.position : null
+      );
+
+      this._syncWingsButtonAndEquip();
+      this.isTouchingRainCloud = true;
+      this.player.facingYaw = 0;
+      this.player.resetTo(safePos);
+      this.player.safeCloud = null;
+      this.player.safeFallbackPos.copy(safePos);
+      this.camYaw = 0;
+      this.camPitch = 0.36;
+      this.camLookTarget.set(safePos.x, safePos.y + 0.9, safePos.z);
+      this._updateCamera(1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 240);
   }
 });

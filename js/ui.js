@@ -337,6 +337,16 @@ class UIManager {
         game.startBeanstalkCutscene();
         return;
       }
+      if (game.isRainCloudAsking) {
+        game.sound.playClick();
+        game.acceptRainLand();
+        return;
+      }
+      if (game.isRainExitAsking) {
+        game.sound.playClick();
+        game.acceptRainLandExit();
+        return;
+      }
       if (game.isGiantRedAsking && game.giantRedTalkPhase === 2) {
         game.sound.playClick();
         game.acceptGiantRace();
@@ -360,6 +370,16 @@ class UIManager {
         game.sound.playClick();
         game.isPinkAsking = false;
         this.hideDialogue();
+        return;
+      }
+      if (game.isRainCloudAsking) {
+        game.sound.playClick();
+        game.declineRainLand();
+        return;
+      }
+      if (game.isRainExitAsking) {
+        game.sound.playClick();
+        game.declineRainLandExit();
         return;
       }
       if (game.isGiantRedAsking && game.giantRedTalkPhase === 2) {
@@ -932,14 +952,22 @@ class UIManager {
     const isAngel = speaker === 'angel';
     const isGiantRed = speaker === 'giant_red';
     const isTransparent = speaker === 'transparent';
+    const isNarration = speaker === 'narration';
     this.dialogueBox.classList.toggle('star', isStar);
     this.dialogueBox.classList.toggle('purple', isPurple);
     this.dialogueBox.classList.toggle('pink', isPink);
     this.dialogueBox.classList.toggle('angel', isAngel);
     this.dialogueBox.classList.toggle('giantRed', isGiantRed);
     this.dialogueBox.classList.toggle('transparent', isTransparent);
+    this.dialogueBox.classList.toggle('narration', isNarration);
     this.dialogueBox.classList.toggle('clickable', !!clickable);
     this._isDialogueClickable = !!clickable;
+
+    const avatarWrap = this.dialogueBox.querySelector('.dialogue-avatar');
+    if (avatarWrap) {
+      avatarWrap.classList.toggle('hidden', isNarration);
+    }
+    this.dialogueSpeaker.classList.toggle('hidden', isNarration);
 
     this.dialogueSpeaker.textContent = isStar
       ? 'スターくん'
@@ -953,7 +981,7 @@ class UIManager {
                       ? 'デカあかまいまい'
                       : (isTransparent ? 'とうめいまいまい' : 'ハートちゃん')))));
 
-    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel || isGiantRed || isTransparent);
+    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel || isGiantRed || isTransparent || isNarration);
     this.dialogueAvatarStar.classList.toggle('hidden', !isStar);
     this.dialogueAvatarPurple.classList.toggle('hidden', !isPurple);
     this.dialogueAvatarPink.classList.toggle('hidden', !isPink);
@@ -979,6 +1007,7 @@ class UIManager {
   hideDialogue() {
     this._isDialogueClickable = false;
     this.dialogueBox.classList.remove('clickable');
+    this.dialogueBox.classList.remove('narration');
     if (this.dialogueTapHint) {
       this.dialogueTapHint.classList.add('hidden');
     }

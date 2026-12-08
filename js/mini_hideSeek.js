@@ -1102,7 +1102,7 @@ class MiniHideSeek {
       ctx.fillStyle = typeof val === 'number' ? '#2c435c' : '#a3bac9';
       ctx.font = '900 30px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(typeof val === 'number' ? `${val} 人` : '--- 人', w - 60, y + 4);
+      ctx.fillText(typeof val === 'number' ? `${val} 回` : '--- 回', w - 60, y + 4);
     }
 
     this.boardTex.needsUpdate = true;

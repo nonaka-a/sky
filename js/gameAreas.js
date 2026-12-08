@@ -670,6 +670,12 @@ Object.assign(MaimaiGame.prototype, {
     this.returnToCastleFromHideSeek();
   },
 
+  quitHideSeek() {
+    this.isPaused = false;
+    if (this.currentArea !== 'mini_hideSeek' || this.isAreaTransitioning) return;
+    this.returnToCastleFromHideSeek();
+  },
+
   retryHideSeek() {
     if (this.isAreaTransitioning || this.currentArea !== 'mini_hideSeek') return;
     this.isAreaTransitioning = true;

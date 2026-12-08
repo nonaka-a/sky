@@ -665,7 +665,13 @@ class MaimaiGame {
           this.ui.hideRaceCenterBanner();
         }
 
-        this.ui.updateHideSeekUI(res.timeLeft, res.foundCount, res.gaugeRatio, res.sunglassesOn);
+        this.ui.updateHideSeekUI(
+          res.timeLeft,
+          res.foundCount,
+          res.gaugeRatio,
+          res.sunglassesOn,
+          res.runState === 'playing'
+        );
       }
 
       if (res.fellOut) {

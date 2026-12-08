@@ -128,7 +128,7 @@
         <span class="hideseek-hud-label">かくれんぼ</span>
         <span id="hideseek-time-value" class="hideseek-hud-value">90s</span>
         <span class="hideseek-hud-sep"></span>
-        <span id="hideseek-count-value" class="hideseek-count-pill">0人</span>
+        <span id="hideseek-count-value" class="hideseek-count-pill">0回</span>
         <span class="hideseek-hud-sep"></span>
         <span id="hideseek-gauge-wrap" class="hideseek-gauge-wrap" aria-label="とうめいサングラスゲージ">
           <svg class="hideseek-sunglasses-svg" viewBox="0 0 44 24" width="42" height="23" aria-hidden="true">
@@ -149,11 +149,14 @@
         </span>
       </div>
 
-      <!-- とうめいかくれんぼ：リザルト表示＆選択肢 -->
+      <!-- とうめいかくれんぼ：中断ボタン＆リザルト表示＆選択肢 -->
+      <button id="btn-hideseek-quit" class="btn-race-quit btn-hideseek-quit hidden" aria-label="とちゅうでやめる">
+        <span>とちゅうでやめる</span>
+      </button>
       <div id="hideseek-result" class="hideseek-result hidden">
         <div id="hideseek-result-badge" class="fly-result-badge hidden">NEW RECORD!</div>
         <div class="hideseek-result-label">みつけたかず</div>
-        <div id="hideseek-result-value" class="hideseek-result-value">0人 みつけた！</div>
+        <div id="hideseek-result-value" class="hideseek-result-value">0回 みつけた！</div>
         <div class="pinball-result-choices">
           <button id="btn-hideseek-back" class="btn-dialogue-choice btn-choice-no">もどる</button>
           <button id="btn-hideseek-retry" class="btn-dialogue-choice btn-choice-yes">もういちどあそぶ</button>
@@ -744,6 +747,24 @@
           <div style="margin-top: 14px;">
             <button id="btn-hideseek-select-cancel" class="btn-primary btn-close">
               <span>もどる</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- かくれんぼ中断確認モーダル -->
+    <div id="hideseek-quit-modal" class="overlay-screen hidden">
+      <div class="modal-card">
+        <div class="card-inner-frame">
+          <h2 class="modal-title">かくれんぼをやめる</h2>
+          <p class="join-desc">かくれんぼをちゅうだんして<br>もどりますか？</p>
+          <div class="join-actions">
+            <button id="btn-hideseek-quit-confirm" class="btn-primary">
+              <span>やめる</span>
+            </button>
+            <button id="btn-hideseek-quit-cancel" class="btn-primary btn-close">
+              <span>つづける</span>
             </button>
           </div>
         </div>

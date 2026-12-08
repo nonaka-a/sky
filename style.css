@@ -2465,6 +2465,9 @@ button {
     padding: 6px 12px;
     gap: 7px;
   }
+  .btn-hideseek-quit {
+    top: max(124px, calc(env(safe-area-inset-top) + 108px));
+  }
   .hideseek-hud-value {
     font-size: 18px;
   }

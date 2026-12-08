@@ -1463,7 +1463,7 @@ class UIManager {
         this.portalInfoDescEl.innerHTML = 'スーパーボールグミでだいジャンプ！<br>フリッパーで高とくてんをめざそう！';
       } else if (nearest === 'hideSeek') {
         this.portalInfoTitleEl.textContent = 'とうめいかくれんぼ';
-        this.portalInfoDescEl.innerHTML = 'サングラスをひろってさがそう！<br>60びょうで何人みつけられるかな？';
+        this.portalInfoDescEl.innerHTML = 'サングラスをひろってさがそう！<br>90びょうで何人みつけられるかな？';
       } else {
         this.portalInfoTitleEl.textContent = 'スカイスライダー';
         this.portalInfoDescEl.innerHTML = 'まえ：かそく ／ さゆう：ラインとり<br>ジャンプ：おじゃま雲をよけよう！';

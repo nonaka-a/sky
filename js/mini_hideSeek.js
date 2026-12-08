@@ -5,8 +5,9 @@ class MiniHideSeek {
 
     this.bestCounts = this._loadBestCounts();
     this.isNewRecord = false;
+    this.timeOfDay = 'day'; // 'day' | 'night'
 
-    // 進行状態: 'idle' | 'countdown' | 'playing' | 'finished'
+    // 進行状態: 'idle' | 'selecting' | 'countdown' | 'playing' | 'finished'
     this.runState = 'idle';
     this.stateTimer = 0;
     this.countdownStep = 3;
@@ -15,11 +16,12 @@ class MiniHideSeek {
     this.timeLeft = 60.0;
     this.foundCount = 0;
 
-    // サングラスゲージ（5秒持続 / 10秒でMAX回復）
+    // 使い切りサングラス（拾得時に5秒チャージ＆自動装備）
     this.sunglassesMax = 5.0;
-    this.sunglassesGauge = 5.0;
-    this.sunglassesRecoverRate = 0.5;
+    this.sunglassesGauge = 0.0;
     this.sunglassesOn = false;
+    this.sunglassesPickups = [];
+    this.pickupRespawnDuration = 8.5;
 
     // 隠れまいまい状態
     this.hidingSpots = [];
@@ -49,9 +51,11 @@ class MiniHideSeek {
     this._createSkyAndLights();
     this._buildSurroundingClouds();
     this._buildStage();
+    this._buildSunglassesPickups();
     this._buildLeaderboardBoard();
     this._createHiddenMaimai();
     this._drawLeaderboardTexture(null);
+    this.setTimeOfDay('day');
   }
 
   _loadBestCounts() {
@@ -99,33 +103,42 @@ class MiniHideSeek {
   }
 
   _createSkyAndLights() {
+    this.skyUniforms = {
+      uNight: { value: 0.0 }
+    };
+
     const skyGeo = new THREE.SphereGeometry(280, 32, 24);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      uniforms: {
-        topColor: { value: new THREE.Color(0x5ac8ff) },
-        midColor: { value: new THREE.Color(0xcff6ff) },
-        bottomColor: { value: new THREE.Color(0xfff1f8) }
-      },
+      uniforms: this.skyUniforms,
       vertexShader: `
-        varying vec3 vWorldPos;
+        varying vec3 vDir;
         void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
-        uniform vec3 topColor;
-        uniform vec3 midColor;
-        uniform vec3 bottomColor;
-        varying vec3 vWorldPos;
+        uniform float uNight;
+        varying vec3 vDir;
         void main() {
-          float h = normalize(vWorldPos).y;
-          vec3 col = mix(midColor, topColor, smoothstep(0.0, 0.65, h));
-          col = mix(bottomColor, col, smoothstep(-0.35, 0.08, h));
-          gl_FragColor = vec4(col, 1.0);
+          float h = vDir.y;
+          vec3 dayTop = vec3(0.35, 0.78, 1.0);
+          vec3 dayMid = vec3(0.81, 0.96, 1.0);
+          vec3 dayBot = vec3(1.0, 0.94, 0.97);
+
+          vec3 nightTop = vec3(0.06, 0.04, 0.22);
+          vec3 nightMid = vec3(0.15, 0.10, 0.42);
+          vec3 nightBot = vec3(0.28, 0.17, 0.56);
+
+          vec3 dCol = mix(dayMid, dayTop, smoothstep(0.0, 0.65, h));
+          dCol = mix(dayBot, dCol, smoothstep(-0.35, 0.08, h));
+
+          vec3 nCol = mix(nightMid, nightTop, smoothstep(0.0, 0.65, h));
+          nCol = mix(nightBot, nCol, smoothstep(-0.35, 0.08, h));
+
+          gl_FragColor = vec4(mix(dCol, nCol, uNight), 1.0);
         }
       `
     });
@@ -133,20 +146,169 @@ class MiniHideSeek {
     this.skyDome.renderOrder = -10;
     this.scene.add(this.skyDome);
 
+    this.nightFollowGroup = new THREE.Group();
+    this.scene.add(this.nightFollowGroup);
+
+    // 夜モード用の星空
+    const starCount = 420;
+    const starPositions = new Float32Array(starCount * 3);
+    const starPhases = new Float32Array(starCount);
+    const starSizes = new Float32Array(starCount);
+    let seed = 88;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < starCount; i++) {
+      const theta = rand() * Math.PI * 2;
+      const phi = Math.acos(rand() * 1.45 - 0.45);
+      const r = 210 + rand() * 40;
+      starPositions[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
+      starPositions[i * 3 + 1] = Math.cos(phi) * r;
+      starPositions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
+      starPhases[i] = rand() * Math.PI * 2;
+      starSizes[i] = 2.6 + rand() * 4.6;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    starGeo.setAttribute('aPhase', new THREE.BufferAttribute(starPhases, 1));
+    starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSizes, 1));
+
+    this.starUniforms = { uTime: { value: 0 } };
+    const starMat = new THREE.ShaderMaterial({
+      uniforms: this.starUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute float aPhase;
+        attribute float aSize;
+        uniform float uTime;
+        varying float vAlpha;
+        void main() {
+          vAlpha = 0.45 + 0.55 * sin(uTime * 2.6 + aPhase);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * (260.0 / max(40.0, -mv.z));
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        varying float vAlpha;
+        void main() {
+          vec2 c = gl_PointCoord - vec2(0.5);
+          float d = length(c);
+          if (d > 0.5) discard;
+          float core = smoothstep(0.5, 0.05, d);
+          gl_FragColor = vec4(1.0, 0.97, 0.85, core * vAlpha);
+        }
+      `
+    });
+    const stars = new THREE.Points(starGeo, starMat);
+    stars.renderOrder = -8;
+    this.nightFollowGroup.add(stars);
+
+    // 夜モード用の三日月
+    const moonPos = new THREE.Vector3(64, 68, -140);
+    const moonHaloCanvas = document.createElement('canvas');
+    moonHaloCanvas.width = 256;
+    moonHaloCanvas.height = 256;
+    const mCtx = moonHaloCanvas.getContext('2d');
+    const mGrad = mCtx.createRadialGradient(128, 128, 10, 128, 128, 126);
+    mGrad.addColorStop(0, 'rgba(255, 248, 200, 0.72)');
+    mGrad.addColorStop(0.35, 'rgba(210, 228, 255, 0.28)');
+    mGrad.addColorStop(1, 'rgba(160, 195, 255, 0.0)');
+    mCtx.fillStyle = mGrad;
+    mCtx.fillRect(0, 0, 256, 256);
+
+    const moonHaloTex = new THREE.CanvasTexture(moonHaloCanvas);
+    moonHaloTex.encoding = THREE.sRGBEncoding;
+
+    const moonGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: moonHaloTex,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    moonGlow.position.copy(moonPos);
+    moonGlow.scale.set(48, 48, 1);
+    moonGlow.renderOrder = -6;
+    this.nightFollowGroup.add(moonGlow);
+
+    const rOuter = 9.5;
+    const rInner = 8.2;
+    const offsetX = 3.8;
+    const ix = (rInner * rInner - rOuter * rOuter - offsetX * offsetX) / (2 * offsetX);
+    const iy = Math.sqrt(Math.max(0.001, rOuter * rOuter - ix * ix));
+    const outerAngle = Math.atan2(iy, ix);
+    const innerAngle = Math.atan2(iy, ix + offsetX);
+
+    const crescentShape = new THREE.Shape();
+    crescentShape.absarc(0, 0, rOuter, -outerAngle, outerAngle, false);
+    crescentShape.absarc(-offsetX, 0, rInner, innerAngle, -innerAngle, true);
+    crescentShape.closePath();
+
+    const moonGeo = new THREE.ExtrudeGeometry(crescentShape, {
+      depth: 1.2,
+      bevelEnabled: false,
+      curveSegments: 36
+    });
+    moonGeo.center();
+    const moonMesh = new THREE.Mesh(
+      moonGeo,
+      new THREE.MeshBasicMaterial({ color: 0xfff3b8, depthWrite: false })
+    );
+    moonMesh.position.copy(moonPos);
+    moonMesh.lookAt(0, 0, 0);
+    moonMesh.rotateZ(0.28);
+    moonMesh.renderOrder = -5;
+    this.nightFollowGroup.add(moonMesh);
+
+    this.nightFollowGroup.visible = false;
+
     this.scene.fog = new THREE.Fog(0xdff7ff, 80, 210);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0xffdced, 0.9);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0xffffff, 0xffdced, 0.9);
+    this.scene.add(this.hemiLight);
 
-    const dir = new THREE.DirectionalLight(0xfffdf5, 0.78);
-    dir.position.set(36, 64, 30);
-    this.scene.add(dir);
+    this.dirLight = new THREE.DirectionalLight(0xfffdf5, 0.78);
+    this.dirLight.position.set(36, 64, 30);
+    this.scene.add(this.dirLight);
+  }
+
+  setTimeOfDay(mode) {
+    this.timeOfDay = mode === 'night' ? 'night' : 'day';
+    const isNight = this.timeOfDay === 'night';
+
+    this.skyUniforms.uNight.value = isNight ? 1.0 : 0.0;
+    this.nightFollowGroup.visible = isNight;
+
+    if (isNight) {
+      this.scene.fog.color.setHex(0x22174a);
+      this.hemiLight.color.setHex(0xc2ccff);
+      this.hemiLight.groundColor.setHex(0x3b2c78);
+      this.hemiLight.intensity = 0.85;
+      this.dirLight.color.setHex(0xfff2d6);
+      this.dirLight.intensity = 0.65;
+      if (this.bgCloudMainMat) this.bgCloudMainMat.color.setHex(0x6854ad);
+      if (this.bgCloudShadeMat) this.bgCloudShadeMat.color.setHex(0x4b398c);
+    } else {
+      this.scene.fog.color.setHex(0xdff7ff);
+      this.hemiLight.color.setHex(0xffffff);
+      this.hemiLight.groundColor.setHex(0xffdced);
+      this.hemiLight.intensity = 0.9;
+      this.dirLight.color.setHex(0xfffdf5);
+      this.dirLight.intensity = 0.78;
+      if (this.bgCloudMainMat) this.bgCloudMainMat.color.setHex(0xffffff);
+      if (this.bgCloudShadeMat) this.bgCloudShadeMat.color.setHex(0xebf6ff);
+    }
   }
 
   _buildSurroundingClouds() {
     const puffGeo = new THREE.SphereGeometry(1, 12, 10);
-    const matMain = new THREE.MeshToonMaterial({ color: 0xffffff });
-    const matShade = new THREE.MeshToonMaterial({ color: 0xebf6ff });
+    this.bgCloudMainMat = new THREE.MeshToonMaterial({ color: 0xffffff });
+    this.bgCloudShadeMat = new THREE.MeshToonMaterial({ color: 0xebf6ff });
 
     for (let i = 0; i < 16; i++) {
       const ang = (i / 16) * Math.PI * 2 + (i % 2) * 0.14;
@@ -157,9 +319,9 @@ class MiniHideSeek {
       const scale = 2.6 + (i % 3) * 1.1;
 
       const puffs = [
-        [0, 0, 0, 2.3, 1.35, 2.0, matMain],
-        [-1.8, -0.2, 0.4, 1.5, 1.05, 1.5, matShade],
-        [1.9, -0.15, -0.3, 1.6, 1.1, 1.5, matMain]
+        [0, 0, 0, 2.3, 1.35, 2.0, this.bgCloudMainMat],
+        [-1.8, -0.2, 0.4, 1.5, 1.05, 1.5, this.bgCloudShadeMat],
+        [1.9, -0.15, -0.3, 1.6, 1.1, 1.5, this.bgCloudMainMat]
       ];
       for (const [px, py, pz, rx, ry, rz, mat] of puffs) {
         const m = new THREE.Mesh(puffGeo, mat);
@@ -354,7 +516,6 @@ class MiniHideSeek {
     finial.position.set(0, h + 0.85, 0);
     house.add(finial);
 
-    // 扉・窓
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 0.1), doorMat);
     door.position.set(0, 0.82, d * 0.5 + 0.03);
     house.add(door);
@@ -373,7 +534,6 @@ class MiniHideSeek {
       house.add(win);
     }
 
-    // 軸平行近似または回転対応：回転は 0 / PI/2 単位で使うため幅奥行を変換
     const rotRight = Math.abs(Math.sin(rotY)) > 0.7;
     const cw = rotRight ? d : w;
     const cd = rotRight ? w : d;
@@ -381,7 +541,6 @@ class MiniHideSeek {
     this._addBoxCollider(cx, groundY + h + 0.11, cz, cw + 0.5, 0.22, cd + 0.5);
 
     if (withClimbSteps) {
-      // 屋根に登れる階段ブロック（はね無しでも確実に登頂可能）
       const stepMat = new THREE.MeshToonMaterial({ color: 0xf7e7d4 });
       const steps = [
         { ox: -w * 0.5 - 0.75, oy: 0.45, oz: 0.7, sx: 1.1, sy: 0.9, sz: 1.1 },
@@ -559,11 +718,9 @@ class MiniHideSeek {
   }
 
   _buildStage() {
-    // 1. 中央メインの島（半径 16.5, 上面 y = 1.2）
     const mainGroundY = 1.2;
     this._buildFloatingIsland(0, 0, 0, 16.5, mainGroundY);
 
-    // 花と草の装飾
     const flowerColors = [0xff5c97, 0xffcf33, 0xffffff, 0x4ec3ff];
     const flowerGeo = new THREE.SphereGeometry(0.14, 8, 6);
     for (let i = 0; i < 24; i++) {
@@ -577,9 +734,7 @@ class MiniHideSeek {
       this.scene.add(fm);
     }
 
-    // 中央島の家1（北西）
     this._buildPastelHouse(-8.4, mainGroundY, -6.4, 0, 0xe4d5a3, 0x52a8f7, true);
-    // 中央島の岩＆木＆茂み
     this._buildRock(11.4, mainGroundY, 4.6, 1.75, 2.5);
     this._buildTreeAndBushes(8.8, mainGroundY, -7.8, 1.2);
     this._buildBushCluster(
@@ -594,7 +749,6 @@ class MiniHideSeek {
       mainGroundY
     );
 
-    // 2. 西側の雲＆小島（西島 y = 3.5）
     this._buildCloudPad(-19.5, 1.6, 2.0, 3.8, 1.5, 3.6);
     const westGroundY = 3.5;
     this._buildFloatingIsland(-31.0, 2.3, -5.0, 7.6, westGroundY - 2.3);
@@ -607,18 +761,15 @@ class MiniHideSeek {
       westGroundY
     );
 
-    // 3. 東側の雲＆小島（東島 y = 3.4）
     this._buildCloudPad(19.5, 1.8, -1.5, 3.8, 1.5, 3.6);
     const eastGroundY = 3.4;
     this._buildFloatingIsland(30.0, 2.2, 4.0, 7.6, eastGroundY - 2.2);
     this._buildPastelHouse(29.8, eastGroundY, 4.2, -Math.PI * 0.5, 0xdcc2aa, 0xff94bd, true);
 
-    // 4. 北側の雲テラス＆アーチガゼボ（y ≈ 5.2）
     this._buildCloudPad(-2.5, 2.2, -19.5, 3.7, 1.5, 3.5);
     this._buildCloudPad(2.0, 3.0, -29.0, 7.5, 2.2, 6.5);
     this._buildCloudGazebo(2.0, 5.2, -29.0);
 
-    // 5. 南側の雲テラス＆ランタン（y ≈ 3.5）
     this._buildCloudPad(3.5, 1.3, 18.2, 3.5, 1.4, 3.4);
     this._buildCloudPad(8.0, 1.6, 26.5, 6.2, 1.9, 5.8);
     this._buildLantern(6.8, 3.5, 25.4);
@@ -630,7 +781,6 @@ class MiniHideSeek {
       3.5
     );
 
-    // 隠れ場所 10か所（すべて島・雲・家の上/裏など、はね有りでも無しでも到達可能）
     this.hidingSpots = [
       { name: 'おうちのうら', pos: new THREE.Vector3(-11.4, mainGroundY + 0.6, -9.4), yaw: 0.7 },
       { name: 'おうちのやね', pos: new THREE.Vector3(-8.4, mainGroundY + 2.82 + 0.6, -6.4), yaw: 0.2 },
@@ -643,6 +793,145 @@ class MiniHideSeek {
       { name: 'きたのくもアーチ', pos: new THREE.Vector3(2.0, 5.2 + 0.6, -29.0), yaw: 0.0 },
       { name: 'みなみのくもランタン', pos: new THREE.Vector3(9.2, 3.5 + 0.6, 28.0), yaw: -2.4 }
     ];
+  }
+
+  _createPickupGlowTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0.0, 'rgba(205, 250, 255, 0.95)');
+    grad.addColorStop(0.45, 'rgba(84, 218, 255, 0.48)');
+    grad.addColorStop(1.0, 'rgba(84, 218, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  _createSunglassesPickupMesh(glowMat) {
+    const root = new THREE.Group();
+    const spinGroup = new THREE.Group();
+    root.add(spinGroup);
+
+    const frameMat = new THREE.MeshBasicMaterial({ color: 0x162238 });
+    const lensMat = new THREE.MeshBasicMaterial({ color: 0x47ddff });
+    const glareMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65 });
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0x99f2ff });
+
+    const lensShape = new THREE.Shape();
+    const lw = 0.22;
+    const lh = 0.15;
+    const r = 0.055;
+    lensShape.moveTo(-lw + r, -lh);
+    lensShape.lineTo(lw - r, -lh);
+    lensShape.quadraticCurveTo(lw, -lh, lw, -lh + r);
+    lensShape.lineTo(lw, lh - r);
+    lensShape.quadraticCurveTo(lw, lh, lw - r, lh);
+    lensShape.lineTo(-lw + r, lh);
+    lensShape.quadraticCurveTo(-lw, lh, -lw, lh - r);
+    lensShape.lineTo(-lw, -lh + r);
+    lensShape.quadraticCurveTo(-lw, -lh, -lw + r, -lh);
+
+    const frameGeo = new THREE.ExtrudeGeometry(lensShape, {
+      depth: 0.05,
+      bevelEnabled: true,
+      bevelThickness: 0.025,
+      bevelSize: 0.028,
+      bevelSegments: 2,
+      curveSegments: 8
+    });
+    frameGeo.center();
+
+    const lensGeo = new THREE.PlaneGeometry(lw * 1.82, lh * 1.76);
+    const glareGeo = new THREE.PlaneGeometry(0.11, 0.04);
+
+    for (const side of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.27, 0, 0);
+      pivot.rotation.y = side * 0.12;
+
+      const frame = new THREE.Mesh(frameGeo, frameMat);
+      pivot.add(frame);
+
+      for (const zDir of [1, -1]) {
+        const lens = new THREE.Mesh(lensGeo, lensMat);
+        lens.position.z = zDir * 0.052;
+        if (zDir < 0) lens.rotation.y = Math.PI;
+        pivot.add(lens);
+
+        const glare = new THREE.Mesh(glareGeo, glareMat);
+        glare.position.set(-0.07 * zDir, 0.05, zDir * 0.056);
+        glare.rotation.z = 0.55;
+        if (zDir < 0) glare.rotation.y = Math.PI;
+        pivot.add(glare);
+      }
+
+      spinGroup.add(pivot);
+    }
+
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.06), frameMat);
+    bridge.position.set(0, 0.04, 0);
+    spinGroup.add(bridge);
+
+    // 周囲を回る小さな光リング
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.032, 8, 24), rimMat);
+    ring.rotation.x = Math.PI * 0.45;
+    spinGroup.add(ring);
+
+    const glow = new THREE.Sprite(glowMat);
+    glow.scale.set(2.3, 2.3, 1);
+    root.add(glow);
+
+    return { root, spinGroup };
+  }
+
+  _buildSunglassesPickups() {
+    const glowMat = new THREE.SpriteMaterial({
+      map: this._createPickupGlowTexture(),
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    const pickupSpots = [
+      new THREE.Vector3(-4.8, 1.2 + 0.85, 5.2),
+      new THREE.Vector3(5.8, 1.2 + 0.85, -5.8),
+      new THREE.Vector3(-7.6, 1.2 + 0.85, -1.2),
+      new THREE.Vector3(-19.5, 3.1 + 0.85, 2.0),
+      new THREE.Vector3(-28.6, 3.5 + 0.85, -3.2),
+      new THREE.Vector3(19.5, 3.3 + 0.85, -1.5),
+      new THREE.Vector3(26.8, 3.4 + 0.85, 3.8),
+      new THREE.Vector3(2.0, 5.2 + 0.85, -25.4),
+      new THREE.Vector3(8.0, 3.5 + 0.85, 23.6)
+    ];
+
+    pickupSpots.forEach((pos, idx) => {
+      const { root, spinGroup } = this._createSunglassesPickupMesh(glowMat);
+      root.position.copy(pos);
+      this.scene.add(root);
+      this.sunglassesPickups.push({
+        group: root,
+        spinGroup,
+        basePos: pos.clone(),
+        phase: idx * 0.72,
+        active: true,
+        respawnTimer: 0
+      });
+    });
+  }
+
+  _resetSunglassesPickups() {
+    for (const item of this.sunglassesPickups) {
+      item.active = true;
+      item.respawnTimer = 0;
+      item.group.position.copy(item.basePos);
+      item.group.scale.setScalar(1.0);
+      item.group.visible = true;
+    }
   }
 
   _buildLeaderboardBoard() {
@@ -701,7 +990,6 @@ class MiniHideSeek {
     face.position.set(0, 2.55, 0.15);
     boardGroup.add(face);
 
-    // 中央の看板柱の当たり判定
     this._addBoxCollider(0, 1.2 + 1.8, -3.2, 3.4, 3.6, 0.45);
   }
 
@@ -824,7 +1112,6 @@ class MiniHideSeek {
     this.hiddenMaimai = new TransparentMaimaiBuddy(this.hidingSpots[0].pos);
     this.scene.add(this.hiddenMaimai.group);
     this.scene.add(this.hiddenMaimai.dropShadow);
-    // 元の透明度を保存し、フェードアウト演出で滑らかに減衰できるようにする
     this.hiddenMaimaiMaterials = [];
     this.hiddenMaimai.group.traverse((obj) => {
       if (obj.material && typeof obj.material.opacity === 'number') {
@@ -876,7 +1163,34 @@ class MiniHideSeek {
     this._applyHiddenMaimaiAlpha(1.0);
   }
 
-  startNewRun(player) {
+  prepareTimeSelection(player) {
+    this.runState = 'selecting';
+    this.stateTimer = 0;
+    this.timeLeft = this.duration;
+    this.foundCount = 0;
+    this.sunglassesGauge = 0.0;
+    this.sunglassesOn = false;
+    this.bubbleVisible = false;
+    this.bubbleText = '';
+    this.hiddenMaimai.group.visible = false;
+    this.hiddenMaimai.dropShadow.visible = false;
+    this._resetSunglassesPickups();
+    this._drawLeaderboardTexture(null);
+
+    player.facingYaw = 0;
+    player.resetTo(this.startPos);
+    player.safeFallbackPos.copy(this.startPos);
+    player.safeCloud = null;
+
+    this.camYaw = 0;
+    this.camPitch = 0.34;
+    this.setTimeOfDay('day');
+  }
+
+  startNewRun(player, timeOfDay = null) {
+    if (timeOfDay) {
+      this.setTimeOfDay(timeOfDay);
+    }
     this.runState = 'countdown';
     this.stateTimer = 0;
     this.countdownStep = 3;
@@ -885,8 +1199,9 @@ class MiniHideSeek {
     this.foundCount = 0;
     this.isNewRecord = false;
 
-    this.sunglassesGauge = this.sunglassesMax;
+    this.sunglassesGauge = 0.0;
     this.sunglassesOn = false;
+    this._resetSunglassesPickups();
 
     this.hiddenState = 'hiding';
     this.foundAnimTimer = 0;
@@ -912,19 +1227,7 @@ class MiniHideSeek {
   }
 
   toggleSunglasses(sound) {
-    if (this.runState !== 'playing') return false;
-    if (!this.sunglassesOn) {
-      if (this.sunglassesGauge <= 0.01) {
-        return false;
-      }
-      this.sunglassesOn = true;
-    } else {
-      this.sunglassesOn = false;
-    }
-    if (sound) {
-      sound.playSunglassesToggle(this.sunglassesOn);
-    }
-    return true;
+    return false;
   }
 
   _resolveCollisions(player, wasGrounded, sound) {
@@ -1081,6 +1384,48 @@ class MiniHideSeek {
     return false;
   }
 
+  _updatePickups(dt, playerPos, playerRadius, canPick, sound) {
+    let picked = false;
+    const hitDist = playerRadius + 0.92;
+    const hitDistSq = hitDist * hitDist;
+
+    for (const item of this.sunglassesPickups) {
+      if (!item.active) {
+        if (canPick) {
+          item.respawnTimer -= dt;
+          if (item.respawnTimer <= 0) {
+            item.active = true;
+            item.group.visible = true;
+            item.group.scale.setScalar(1.0);
+          }
+        }
+        continue;
+      }
+
+      item.group.visible = true;
+      const bob = Math.sin(this.time * 2.8 + item.phase) * 0.16;
+      item.group.position.set(item.basePos.x, item.basePos.y + bob, item.basePos.z);
+      item.spinGroup.rotation.y = this.time * 2.2 + item.phase;
+
+      if (canPick && playerPos) {
+        const dx = playerPos.x - item.basePos.x;
+        const dy = playerPos.y - (item.basePos.y + bob);
+        const dz = playerPos.z - item.basePos.z;
+        if (dx * dx + dy * dy + dz * dz <= hitDistSq) {
+          item.active = false;
+          item.respawnTimer = this.pickupRespawnDuration;
+          item.group.visible = false;
+          this.sunglassesOn = true;
+          this.sunglassesGauge = this.sunglassesMax;
+          picked = true;
+          if (sound) sound.playSunglassesToggle(true);
+        }
+      }
+    }
+
+    return picked;
+  }
+
   getShadowGroundInfo(px, py, pz) {
     let bestY = null;
     for (const col of this.staticColliders) {
@@ -1129,6 +1474,7 @@ class MiniHideSeek {
 
   update(dt, player, controls, physics, sound) {
     this.time += dt;
+    this.starUniforms.uTime.value = this.time;
 
     for (const bc of this.bgClouds) {
       bc.group.position.y = bc.baseY + Math.sin(this.time * 0.8 + bc.phase) * 0.45;
@@ -1137,10 +1483,34 @@ class MiniHideSeek {
     let countdownText = '';
     let justFinished = false;
     let autoSunglassesOff = false;
+    let pickedSunglasses = false;
     let fellOut = false;
+
+    if (this.runState === 'selecting') {
+      controls.consumeJump();
+      controls.consumeJumpRelease();
+      this._updatePickups(dt, player.position, player.radius, false, null);
+      const shadowInfo = this.getShadowGroundInfo(player.position.x, player.position.y, player.position.z);
+      player.updateVisuals(dt, shadowInfo);
+
+      return {
+        runState: this.runState,
+        countdownText: '',
+        timeLeft: this.timeLeft,
+        foundCount: this.foundCount,
+        sunglassesOn: false,
+        gaugeRatio: 0,
+        autoSunglassesOff: false,
+        pickedSunglasses: false,
+        justFinished: false,
+        isNewRecord: false,
+        fellOut: false
+      };
+    }
 
     if (this.runState === 'countdown') {
       this.stateTimer += dt;
+      this._updatePickups(dt, player.position, player.radius, false, null);
 
       if (this.stateTimer < 1.0) {
         if (this.countdownStep === 3) {
@@ -1178,8 +1548,9 @@ class MiniHideSeek {
         timeLeft: this.timeLeft,
         foundCount: this.foundCount,
         sunglassesOn: this.sunglassesOn,
-        gaugeRatio: this.sunglassesGauge / this.sunglassesMax,
+        gaugeRatio: 0,
         autoSunglassesOff: false,
+        pickedSunglasses: false,
         justFinished: false,
         isNewRecord: false,
         fellOut: false
@@ -1194,7 +1565,7 @@ class MiniHideSeek {
 
       this.timeLeft = Math.max(0, this.timeLeft - dt);
 
-      // サングラスゲージ更新
+      // 効果時間（5秒）のカウントダウン
       if (this.sunglassesOn) {
         this.sunglassesGauge = Math.max(0, this.sunglassesGauge - dt);
         if (this.sunglassesGauge <= 0) {
@@ -1203,11 +1574,6 @@ class MiniHideSeek {
           autoSunglassesOff = true;
           if (sound) sound.playSunglassesToggle(false);
         }
-      } else {
-        this.sunglassesGauge = Math.min(
-          this.sunglassesMax,
-          this.sunglassesGauge + dt * this.sunglassesRecoverRate
-        );
       }
 
       // プレイヤー移動
@@ -1239,6 +1605,7 @@ class MiniHideSeek {
       player.isGrounded = false;
       player.groundCloud = null;
 
+      pickedSunglasses = this._updatePickups(dt, player.position, player.radius, true, sound);
       const foundNow = this._resolveCollisions(player, wasGrounded, sound);
 
       if (player.position.y < -15.0) {
@@ -1323,6 +1690,7 @@ class MiniHideSeek {
           this.sunglassesOn = false;
           autoSunglassesOff = true;
         }
+        this.sunglassesGauge = 0;
         this.bubbleVisible = false;
         this.bubbleText = '';
         this.hiddenMaimai.group.visible = false;
@@ -1335,6 +1703,7 @@ class MiniHideSeek {
       }
     } else if (this.runState === 'finished') {
       this.stateTimer += dt;
+      this._updatePickups(dt, player.position, player.radius, false, null);
       controls.consumeJump();
       controls.consumeJumpRelease();
       player.velocity.x *= Math.exp(-6 * dt);
@@ -1357,6 +1726,7 @@ class MiniHideSeek {
       sunglassesOn: this.sunglassesOn,
       gaugeRatio: this.sunglassesGauge / this.sunglassesMax,
       autoSunglassesOff,
+      pickedSunglasses,
       justFinished,
       isNewRecord: this.isNewRecord,
       fellOut
@@ -1381,5 +1751,6 @@ class MiniHideSeek {
     camera.position.set(camX, camY, camZ);
     camera.lookAt(lookTarget);
     this.skyDome.position.copy(camera.position);
+    this.nightFollowGroup.position.copy(camera.position);
   }
 }

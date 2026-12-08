@@ -2480,3 +2480,15 @@ button {
     font-size: 32px;
   }
 }
+
+.btn-coop-day {
+  background: linear-gradient(180deg, #6ad0ff 0%, #3aa3eb 100%);
+  color: #ffffff;
+  box-shadow: 0 7px 16px rgba(58, 163, 235, 0.28);
+}
+
+.btn-coop-night {
+  background: linear-gradient(180deg, #6258c4 0%, #3b318a 100%);
+  color: #fff6c9;
+  box-shadow: 0 7px 16px rgba(59, 49, 138, 0.34);
+}

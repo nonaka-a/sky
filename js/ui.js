@@ -64,6 +64,10 @@ class UIManager {
     this.hideseekResultValueEl = document.getElementById('hideseek-result-value');
     this.btnHideSeekBack = document.getElementById('btn-hideseek-back');
     this.btnHideSeekRetry = document.getElementById('btn-hideseek-retry');
+    this.hideseekTimeSelectModal = document.getElementById('hideseek-time-select-modal');
+    this.btnHideSeekDay = document.getElementById('btn-hideseek-day');
+    this.btnHideSeekNight = document.getElementById('btn-hideseek-night');
+    this.btnHideSeekSelectCancel = document.getElementById('btn-hideseek-select-cancel');
 
     this.raceHudEl = document.getElementById('race-hud');
     this.raceRankValueEl = document.getElementById('race-rank-value');
@@ -264,6 +268,27 @@ class UIManager {
         e.currentTarget.blur();
         game.sound.playClick();
         game.retryHideSeek();
+      });
+    }
+    if (this.btnHideSeekDay) {
+      this.btnHideSeekDay.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.startHideSeekWithTime('day');
+      });
+    }
+    if (this.btnHideSeekNight) {
+      this.btnHideSeekNight.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.startHideSeekWithTime('night');
+      });
+    }
+    if (this.btnHideSeekSelectCancel) {
+      this.btnHideSeekSelectCancel.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.cancelHideSeekTimeSelect();
       });
     }
 
@@ -1021,7 +1046,6 @@ class UIManager {
       if (mode === 'start') this.raceCenterMainEl.classList.add('start');
       else if (mode === 'goal') this.raceCenterMainEl.classList.add('goal');
 
-      // CSSアニメーションを再発火させる
       this.raceCenterMainEl.style.animation = 'none';
       void this.raceCenterMainEl.offsetWidth;
       this.raceCenterMainEl.style.animation = '';
@@ -1072,6 +1096,18 @@ class UIManager {
     this.setRaceControlsMode(false, true, false);
   }
 
+  showHideSeekTimeSelect() {
+    if (this.hideseekTimeSelectModal) {
+      this.hideseekTimeSelectModal.classList.remove('hidden');
+    }
+  }
+
+  hideHideSeekTimeSelect() {
+    if (this.hideseekTimeSelectModal) {
+      this.hideseekTimeSelectModal.classList.add('hidden');
+    }
+  }
+
   updateHideSeekUI(timeLeft, foundCount, gaugeRatio, sunglassesOn) {
     if (this.hideseekHudEl) {
       this.hideseekHudEl.classList.remove('hidden');
@@ -1107,6 +1143,7 @@ class UIManager {
   }
 
   hideHideSeekUI() {
+    this.hideHideSeekTimeSelect();
     if (this.hideseekHudEl) this.hideseekHudEl.classList.add('hidden');
     if (this.hideseekResultEl) this.hideseekResultEl.classList.add('hidden');
     if (this.hideseekResultBadgeEl) this.hideseekResultBadgeEl.classList.add('hidden');
@@ -1426,7 +1463,7 @@ class UIManager {
         this.portalInfoDescEl.innerHTML = 'スーパーボールグミでだいジャンプ！<br>フリッパーで高とくてんをめざそう！';
       } else if (nearest === 'hideSeek') {
         this.portalInfoTitleEl.textContent = 'とうめいかくれんぼ';
-        this.portalInfoDescEl.innerHTML = 'サングラスでとうめいまいまいをさがそう！<br>60びょうで何人みつけられるかな？';
+        this.portalInfoDescEl.innerHTML = 'サングラスをひろってさがそう！<br>60びょうで何人みつけられるかな？';
       } else {
         this.portalInfoTitleEl.textContent = 'スカイスライダー';
         this.portalInfoDescEl.innerHTML = 'まえ：かそく ／ さゆう：ラインとり<br>ジャンプ：おじゃま雲をよけよう！';

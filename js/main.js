@@ -14,7 +14,7 @@ class MaimaiGame {
     this.isAtShopCounter = false;
     this.isShopAsking = false;
 
-    // エリア管理（'sky' | 'castle' | 'giant_island' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball' | 'mini_giantRace'）
+    // エリア管理（'sky' | 'castle' | 'giant_island' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball' | 'mini_giantRace' | 'mini_hideSeek'）
     this.currentArea = 'sky';
     this.remoteArea = 'sky';
     this.isAreaTransitioning = false;
@@ -234,12 +234,15 @@ class MaimaiGame {
     const canUseWings = !!this.ownedItems.angel_wings && !inSlider && !inFly && !inPinball;
     const equipped = inFly ? !!this.ownedItems.angel_wings : (canUseWings && this.wingsDesired);
 
-    const inHideSeekPlaying = inHideSeek && !!(this.miniHideSeek && this.miniHideSeek.runState === 'playing');
-    const canUseSunglasses = inHideSeek
-      ? (!!this.ownedItems.transparent_sunglasses && inHideSeekPlaying)
-      : (!!this.ownedItems.transparent_sunglasses && !inSlider && !inFly && !inPinball && !inRace);
+    const canUseSunglasses =
+      !!this.ownedItems.transparent_sunglasses &&
+      !inSlider &&
+      !inFly &&
+      !inPinball &&
+      !inRace &&
+      !inHideSeek;
     const sunglassesEquipped = inHideSeek
-      ? (canUseSunglasses && !!(this.miniHideSeek && this.miniHideSeek.sunglassesOn))
+      ? !!(this.miniHideSeek && this.miniHideSeek.runState === 'playing' && this.miniHideSeek.sunglassesOn)
       : (canUseSunglasses && this.sunglassesDesired);
 
     if (this.player) {
@@ -272,14 +275,9 @@ class MaimaiGame {
       this.currentArea === 'mini_skySlider' ||
       this.currentArea === 'mini_flyContest' ||
       this.currentArea === 'mini_pinball' ||
-      this.currentArea === 'mini_giantRace'
+      this.currentArea === 'mini_giantRace' ||
+      this.currentArea === 'mini_hideSeek'
     ) return;
-    if (this.currentArea === 'mini_hideSeek') {
-      if (this.miniHideSeek && this.miniHideSeek.toggleSunglasses(this.sound)) {
-        this._syncWingsButtonAndEquip();
-      }
-      return;
-    }
     this.sunglassesDesired = !this.sunglassesDesired;
     this._syncWingsButtonAndEquip();
     this.sound.playSunglassesToggle(this.sunglassesDesired);
@@ -1789,12 +1787,12 @@ class MaimaiGame {
       }
 
       this.controls.reset();
-      this.miniHideSeek.startNewRun(this.player);
+      this.miniHideSeek.prepareTimeSelection(this.player);
       this._syncWingsButtonAndEquip();
 
       this.ui.hideHideSeekUI();
-      this.ui.updateHideSeekUI(60, 0, 1.0, false);
-      this.ui.showRaceCenterBanner('3', 'count', '');
+      this.ui.hideRaceCenterBanner();
+      this.ui.showHideSeekTimeSelect();
 
       this.camLookTarget.set(this.player.position.x, this.player.position.y + 0.9, this.player.position.z);
       this.miniHideSeek.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
@@ -1805,6 +1803,24 @@ class MaimaiGame {
     }, 220);
   }
 
+  startHideSeekWithTime(timeOfDay) {
+    if (this.currentArea !== 'mini_hideSeek' || !this.miniHideSeek) return;
+    this.ui.hideHideSeekTimeSelect();
+    this.controls.reset();
+    this.miniHideSeek.startNewRun(this.player, timeOfDay);
+    this._syncWingsButtonAndEquip();
+    this.ui.updateHideSeekUI(60, 0, 0, false);
+    this.ui.showRaceCenterBanner('3', 'count', '');
+    this.camLookTarget.set(this.player.position.x, this.player.position.y + 0.9, this.player.position.z);
+    this.miniHideSeek.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
+  }
+
+  cancelHideSeekTimeSelect() {
+    if (this.currentArea !== 'mini_hideSeek') return;
+    this.ui.hideHideSeekTimeSelect();
+    this.returnToCastleFromHideSeek();
+  }
+
   retryHideSeek() {
     if (this.isAreaTransitioning || this.currentArea !== 'mini_hideSeek') return;
     this.isAreaTransitioning = true;
@@ -1813,11 +1829,11 @@ class MaimaiGame {
 
     setTimeout(() => {
       this.controls.reset();
-      this.miniHideSeek.startNewRun(this.player);
+      this.miniHideSeek.prepareTimeSelection(this.player);
       this._syncWingsButtonAndEquip();
       this.ui.hideHideSeekUI();
-      this.ui.updateHideSeekUI(60, 0, 1.0, false);
-      this.ui.showRaceCenterBanner('3', 'count', '');
+      this.ui.hideRaceCenterBanner();
+      this.ui.showHideSeekTimeSelect();
       this.camLookTarget.set(this.player.position.x, this.player.position.y + 0.9, this.player.position.z);
       this.miniHideSeek.updateCamera(this.camera, this.camLookTarget, this.player, 1.0);
       this.ui.setRespawnFlash(false);
@@ -2405,12 +2421,14 @@ class MaimaiGame {
     // ミニゲーム「とうめいかくれんぼ」専用更新ループ
     if (this.currentArea === 'mini_hideSeek') {
       const camD = this.controls.consumeCameraDelta();
-      this.miniHideSeek.camYaw -= camD.x * 0.0055;
-      this.miniHideSeek.camPitch = THREE.MathUtils.clamp(
-        this.miniHideSeek.camPitch + camD.y * 0.0045,
-        -0.55,
-        1.15
-      );
+      if (this.miniHideSeek.runState !== 'selecting') {
+        this.miniHideSeek.camYaw -= camD.x * 0.0055;
+        this.miniHideSeek.camPitch = THREE.MathUtils.clamp(
+          this.miniHideSeek.camPitch + camD.y * 0.0045,
+          -0.55,
+          1.15
+        );
+      }
 
       if (this.remotePlayer) {
         this.remotePlayer.group.visible = false;
@@ -2426,19 +2444,28 @@ class MaimaiGame {
         this.sound
       );
 
-      if (prevRunState !== res.runState || res.autoSunglassesOff || res.justFinished) {
+      if (
+        prevRunState !== res.runState ||
+        res.pickedSunglasses ||
+        res.autoSunglassesOff ||
+        res.justFinished
+      ) {
         this._syncWingsButtonAndEquip();
       }
 
-      if (res.runState === 'countdown') {
-        this.ui.showRaceCenterBanner(res.countdownText, 'count', '');
-      } else if (res.runState === 'playing' && res.countdownText) {
-        this.ui.showRaceCenterBanner(res.countdownText, 'start', '');
-      } else {
+      if (res.runState === 'selecting') {
         this.ui.hideRaceCenterBanner();
-      }
+      } else {
+        if (res.runState === 'countdown') {
+          this.ui.showRaceCenterBanner(res.countdownText, 'count', '');
+        } else if (res.runState === 'playing' && res.countdownText) {
+          this.ui.showRaceCenterBanner(res.countdownText, 'start', '');
+        } else {
+          this.ui.hideRaceCenterBanner();
+        }
 
-      this.ui.updateHideSeekUI(res.timeLeft, res.foundCount, res.gaugeRatio, res.sunglassesOn);
+        this.ui.updateHideSeekUI(res.timeLeft, res.foundCount, res.gaugeRatio, res.sunglassesOn);
+      }
 
       if (res.fellOut) {
         this.ui.setRespawnFlash(true);

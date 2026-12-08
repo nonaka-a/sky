@@ -12,8 +12,8 @@ class MiniHideSeek {
     this.stateTimer = 0;
     this.countdownStep = 3;
 
-    this.duration = 60.0;
-    this.timeLeft = 60.0;
+    this.duration = 90.0;
+    this.timeLeft = 90.0;
     this.foundCount = 0;
 
     // 使い切りサングラス（拾得時に5秒チャージ＆自動装備）

@@ -266,7 +266,7 @@ class RainLand {
     this.skyDome.renderOrder = -10;
     this.scene.add(this.skyDome);
 
-    this.scene.fog = new THREE.Fog(0x647a96, 42, 148);
+    this.scene.fog = new THREE.Fog(0x647a96, 55, 195);
 
     const hemi = new THREE.HemisphereLight(0xc8dcf2, 0x465b78, 0.88);
     this.scene.add(hemi);
@@ -470,11 +470,11 @@ class RainLand {
     this.scene.add(this.overheadGroup);
 
     const ceilingDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(190, 32),
+      new THREE.CircleGeometry(240, 32),
       new THREE.MeshBasicMaterial({ color: 0x435570, side: THREE.DoubleSide })
     );
     ceilingDisc.rotation.x = Math.PI / 2;
-    ceilingDisc.position.y = 46.0;
+    ceilingDisc.position.y = 96.0;
     this.overheadGroup.add(ceilingDisc);
 
     const puffGeo = new THREE.SphereGeometry(1, 12, 9);
@@ -493,13 +493,13 @@ class RainLand {
 
     for (let i = 0; i < 64; i++) {
       const ang = rand() * Math.PI * 2;
-      const dist = 10 + Math.sqrt(rand()) * 135;
+      const dist = 10 + Math.sqrt(rand()) * 160;
       const lx = Math.cos(ang) * dist;
       const lz = Math.sin(ang) * dist;
-      const ly = 33.0 + rand() * 11.0;
-      const sx = 14.0 + rand() * 12.0;
-      const sy = 4.2 + rand() * 3.0;
-      const sz = 14.0 + rand() * 12.0;
+      const ly = 76.0 + rand() * 18.0;
+      const sx = 18.0 + rand() * 14.0;
+      const sy = 6.0 + rand() * 4.0;
+      const sz = 18.0 + rand() * 14.0;
       const item = { x: lx, y: ly, z: lz, sx, sy, sz };
       if (i % 2 === 0) listA.push(item);
       else listB.push(item);
@@ -527,9 +527,9 @@ class RainLand {
     this.exitLightGroup.position.set(this.exitPoint.x, 0, this.exitPoint.z);
     this.scene.add(this.exitLightGroup);
 
-    const beamHeight = 46.0;
+    const beamHeight = 96.0;
 
-    const outerGeo = new THREE.CylinderGeometry(2.6, 4.7, beamHeight, 28, 1, true);
+    const outerGeo = new THREE.CylinderGeometry(2.8, 5.2, beamHeight, 28, 1, true);
     const outerBeamMat = new THREE.MeshBasicMaterial({
       color: 0xdff6ff,
       transparent: true,
@@ -543,7 +543,7 @@ class RainLand {
     outerBeam.position.y = beamHeight * 0.5;
     this.exitLightGroup.add(outerBeam);
 
-    const innerGeo = new THREE.CylinderGeometry(1.1, 2.3, beamHeight, 24, 1, true);
+    const innerGeo = new THREE.CylinderGeometry(1.2, 2.6, beamHeight, 24, 1, true);
     const innerBeamMat = new THREE.MeshBasicMaterial({
       color: 0xfffbe0,
       transparent: true,
@@ -1029,6 +1029,61 @@ class RainLand {
         vz: 0
       });
     }
+
+    // 水面すれすれの薄い光霧（靄）レイヤー（1枚の円盤メッシュ、プレイヤーに追従）
+    this.mistUniforms = {
+      uTime: { value: 0 },
+      uMistColor: { value: new THREE.Color(0xbfe6f5) }
+    };
+    const mistGeo = new THREE.CircleGeometry(85.0, 36);
+    mistGeo.rotateX(-Math.PI / 2);
+
+    const mistMat = new THREE.ShaderMaterial({
+      uniforms: this.mistUniforms,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uMistColor;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+
+        void main() {
+          vec2 c = vUv - vec2(0.5);
+          float d = length(c) * 2.0;
+          if (d >= 1.0) discard;
+
+          // 外周に向かって柔らかくフェードアウト
+          float edgeFade = smoothstep(1.0, 0.25, d);
+
+          // 水面を静かに漂う波状のもやの揺らめき
+          vec2 p = vWorldPos.xz * 0.08;
+          float w1 = sin(p.x * 1.8 + uTime * 0.45) * cos(p.y * 1.5 - uTime * 0.35);
+          float w2 = sin(p.x * 3.2 - uTime * 0.6) * cos(p.y * 2.8 + uTime * 0.5);
+          float pattern = 0.5 + 0.35 * w1 + 0.15 * w2;
+
+          float alpha = edgeFade * pattern * 0.16;
+          gl_FragColor = vec4(uMistColor, alpha);
+        }
+      `
+    });
+
+    this.mistMesh = new THREE.Mesh(mistGeo, mistMat);
+    this.mistMesh.position.set(0, this.waterY + 0.14, 0);
+    this.mistMesh.renderOrder = -2;
+    this.scene.add(this.mistMesh);
   }
 
   _buildRainSystem() {
@@ -1429,6 +1484,10 @@ class RainLand {
     this.time += dt;
     this.skyDome.position.copy(playerPos);
     this.overheadGroup.position.set(playerPos.x, 0, playerPos.z);
+    if (this.mistMesh) {
+      this.mistMesh.position.set(playerPos.x, this.waterY + 0.14, playerPos.z);
+      this.mistUniforms.uTime.value = this.time;
+    }
 
     // 脱出光の柱アニメーション
     if (this.exitRingMat) {

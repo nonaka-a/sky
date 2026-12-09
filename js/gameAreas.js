@@ -817,7 +817,7 @@ Object.assign(MaimaiGame.prototype, {
             rainCloud.position.y + 1.15 + this.player.radius + 0.5,
             rainCloud.position.z + 5.2
           )
-        : new THREE.Vector3(100, 6.0, 63.2);
+        : new THREE.Vector3(0, 6.8, -100.8);
 
       this.world.updateChunks(
         safePos,

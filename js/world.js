@@ -71,8 +71,8 @@ class SkyWorld {
     // スタート地点後方の巨大な入道雲（登山できる）
     this.cumulonimbus = this.addStructure(new CumulonimbusCloud(new THREE.Vector3(0, 0, 165)));
 
-    // 4時の方角（約115m）の離れた空に浮かぶ雨雲（レインランド入口）
-    this.rainCloud = this.addStructure(new RainCloud('rain_portal_cloud', new THREE.Vector3(100, 4.2, 58)));
+    // お城の真裏（案A）に浮かぶ雨雲（レインランド入口）
+    this.rainCloud = this.addStructure(new RainCloud('rain_portal_cloud', new THREE.Vector3(0, 5.0, -106)));
 
     // お城の左右の噴水雲＋お城と繋ぐ虹の橋
     this.leftFountainCloud = this.addStructure(

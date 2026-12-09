@@ -133,6 +133,87 @@ class RainLand {
     return tex;
   }
 
+  _createSeabedRuneTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 1024;
+    const ctx = canvas.getContext('2d');
+
+    // 深い夜色の水底
+    ctx.fillStyle = '#0f1a30';
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // 水底に眠る古代の幾何学ライン・魔方陣（かすかなシアン・ミント光）
+    const cx = 512;
+    const cy = 512;
+
+    ctx.strokeStyle = 'rgba(74, 168, 204, 0.18)';
+    ctx.lineWidth = 3;
+
+    // 大小の同心円（中心付近に小円を2つ追加して収束先を作成）
+    const circleRadii = [32, 52, 140, 260, 380, 480];
+    for (const r of circleRadii) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 中心の円盤状コア
+    ctx.fillStyle = 'rgba(110, 224, 218, 0.14)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 放射状のライン（中心の小円 r=52 から外周 r=480 まで綺麗に接続）
+    const innerRadius = 52;
+    const outerRadius = 480;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * innerRadius, cy + Math.sin(a) * innerRadius);
+      ctx.lineTo(cx + Math.cos(a) * outerRadius, cy + Math.sin(a) * outerRadius);
+      ctx.stroke();
+    }
+
+    // 内側の幾何学スター
+    ctx.strokeStyle = 'rgba(110, 224, 218, 0.22)';
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 8; i++) {
+      const a1 = (i / 8) * Math.PI * 2;
+      const a2 = ((i + 3) / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a1) * 380, cy + Math.sin(a1) * 380);
+      ctx.lineTo(cx + Math.cos(a2) * 380, cy + Math.sin(a2) * 380);
+      ctx.stroke();
+    }
+
+    // 中心と各所の柔らかな光溜まり
+    const spots = [
+      [cx, cy, 90],
+      [320, 340, 75],
+      [710, 380, 85],
+      [420, 690, 70],
+      [680, 720, 80]
+    ];
+    for (const [sx, sy, sr] of spots) {
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+      g.addColorStop(0, 'rgba(110, 224, 235, 0.22)');
+      g.addColorStop(0.5, 'rgba(64, 155, 195, 0.08)');
+      g.addColorStop(1, 'rgba(15, 26, 48, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 4);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
   getBoundaryRadiusAt(theta) {
     return (
       this.baseRadius *
@@ -201,6 +282,7 @@ class RainLand {
 
     const floorPositions = [0, this.floorY, 0];
     const waterPositions = [0, this.waterY, 0];
+    const floorUvs = [0.5, 0.5];
     const indices = [];
 
     for (let rIdx = 1; rIdx <= radialRings; rIdx++) {
@@ -213,6 +295,7 @@ class RainLand {
         const z = Math.sin(theta) * r;
         floorPositions.push(x, this.floorY, z);
         waterPositions.push(x, this.waterY, z);
+        floorUvs.push(0.5 + (x / this.baseRadius) * 0.5, 0.5 + (z / this.baseRadius) * 0.5);
       }
     }
 
@@ -233,13 +316,16 @@ class RainLand {
       }
     }
 
-    // 水底プレート（transparent: true, depthWrite: false にして鏡像の深度を邪魔しない）
+    // 水底プレート（発光古代ルーン文様）
     const floorGeo = new THREE.BufferGeometry();
     floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(floorPositions, 3));
+    floorGeo.setAttribute('uv', new THREE.Float32BufferAttribute(floorUvs, 2));
     floorGeo.setIndex(indices);
     floorGeo.computeVertexNormals();
-    const floorMat = new THREE.MeshToonMaterial({
-      color: 0x16274a,
+
+    const seabedTex = this._createSeabedRuneTexture();
+    const floorMat = new THREE.MeshBasicMaterial({
+      map: seabedTex,
       transparent: true,
       opacity: 1.0,
       depthTest: true,
@@ -249,27 +335,54 @@ class RainLand {
     floorMesh.renderOrder = -4;
     this.scene.add(floorMesh);
 
-    // 水面（ステンシルを書き込み、この上に鏡像が描画される）
+    // 水面（フレネル水鏡シェーダー：浅い角度ほど淡く空を反射し、真下は深い紺色に透き通る）
     const waterGeo = new THREE.BufferGeometry();
     waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3));
     waterGeo.setIndex(indices);
     waterGeo.computeVertexNormals();
-    const waterMat = new THREE.MeshBasicMaterial({
-      color: 0x213a6e,
+
+    const waterMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.58,
       depthTest: true,
       depthWrite: false,
       stencilWrite: true,
       stencilRef: 1,
       stencilFunc: THREE.AlwaysStencilFunc,
-      stencilZPass: THREE.ReplaceStencilOp
+      stencilZPass: THREE.ReplaceStencilOp,
+      uniforms: {
+        deepColor: { value: new THREE.Color(0x1a2e58) },
+        glanceColor: { value: new THREE.Color(0x6faad1) }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 deepColor;
+        uniform vec3 glanceColor;
+        varying vec3 vWorldPos;
+
+        void main() {
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          // 上向き法線 (0, 1, 0) とのフレネル計算
+          float fresnel = 1.0 - clamp(dot(viewDir, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
+          fresnel = pow(fresnel, 2.8);
+
+          vec3 col = mix(deepColor, glanceColor, fresnel * 0.75);
+          float alpha = mix(0.52, 0.82, fresnel);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
     });
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.renderOrder = -3;
     this.scene.add(waterMesh);
 
-    // 外周の雲の縁（いびつな境界を雲パフで取り囲む）
+    // 外周の雲の縁
     const puffGeo = new THREE.SphereGeometry(1, 12, 10);
     const rimCloudLightMat = new THREE.MeshToonMaterial({ color: 0xdbe5f2 });
     const rimCloudMidMat = new THREE.MeshToonMaterial({ color: 0xbac8da });
@@ -332,7 +445,7 @@ class RainLand {
     addInstancedPuffs(midInstances, rimCloudMidMat);
     addInstancedPuffs(darkInstances, rimCloudDarkMat);
 
-    // 縁の雲の水面鏡像（y <= 0 に収まるよう上部半球形状で反転配置）
+    // 縁の雲の水面鏡像
     const halfDomeGeo = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const addRimReflections = (items, colorHex) => {
       if (items.length === 0) return;
@@ -445,7 +558,7 @@ class RainLand {
     this.exitLightGroup.add(innerBeam);
     this.exitInnerBeamMat = innerBeamMat;
 
-    // 光の柱の水面鏡像（下方向に伸びる光の筋）
+    // 光の柱の水面鏡像
     const reflOuterMat = new THREE.MeshBasicMaterial({
       color: 0xdff6ff,
       transparent: true,
@@ -497,6 +610,7 @@ class RainLand {
     poolGlow.position.y = this.waterY + 0.02;
     this.exitLightGroup.add(poolGlow);
 
+    // 水面に広がる静かな呼吸の光リング（二重構造）
     this.exitRingMat = new THREE.MeshBasicMaterial({
       color: 0xfff7c2,
       transparent: true,
@@ -510,6 +624,21 @@ class RainLand {
     this.exitRing.rotation.x = -Math.PI / 2;
     this.exitRing.position.y = this.waterY + 0.03;
     this.exitLightGroup.add(this.exitRing);
+
+    this.exitWaveMat = new THREE.MeshBasicMaterial({
+      color: 0x9deeff,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.exitWaveRing = new THREE.Mesh(
+      new THREE.RingGeometry(4.2, 4.65, 36),
+      this.exitWaveMat
+    );
+    this.exitWaveRing.rotation.x = -Math.PI / 2;
+    this.exitWaveRing.position.y = this.waterY + 0.035;
+    this.exitLightGroup.add(this.exitWaveRing);
 
     const dustGeo = new THREE.OctahedronGeometry(0.14, 0);
     for (let i = 0; i < 18; i++) {
@@ -561,7 +690,6 @@ class RainLand {
         rz: prz
       });
 
-      // 水面より上に出る部分のみ反転反射させる（y <= 0 に収める）
       if (cy + ly + pry > 0.05) {
         const rm = new THREE.Mesh(
           cy >= 0 ? puffGeo : domeGeo,
@@ -910,6 +1038,8 @@ class RainLand {
     this.rainBottomY = 0.0;
 
     const positions = new Float32Array(this.rainCount * 6);
+    const colors = new Float32Array(this.rainCount * 6);
+
     for (let i = 0; i < this.rainCount; i++) {
       const rx = (Math.random() * 2 - 1) * this.rainBoxHalf;
       const rz = (Math.random() * 2 - 1) * this.rainBoxHalf;
@@ -926,14 +1056,25 @@ class RainLand {
       positions[idx + 3] = rx;
       positions[idx + 4] = ry - len;
       positions[idx + 5] = rz;
+
+      // 雨粒の上端は暗めの青空カラー、下端（水面付近）はきらめく淡い白水色
+      colors[idx] = 0.45;
+      colors[idx + 1] = 0.62;
+      colors[idx + 2] = 0.85;
+
+      colors[idx + 3] = 0.94;
+      colors[idx + 4] = 0.98;
+      colors[idx + 5] = 1.0;
     }
 
     this.rainGeo = new THREE.BufferGeometry();
     this.rainGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.rainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
     const rainMat = new THREE.LineBasicMaterial({
-      color: 0xdceeff,
+      vertexColors: true,
       transparent: true,
-      opacity: 0.64
+      opacity: 0.68
     });
     this.rainMesh = new THREE.LineSegments(this.rainGeo, rainMat);
     this.rainMesh.frustumCulled = false;
@@ -1289,10 +1430,17 @@ class RainLand {
     this.skyDome.position.copy(playerPos);
     this.overheadGroup.position.set(playerPos.x, 0, playerPos.z);
 
+    // 脱出光の柱アニメーション
     if (this.exitRingMat) {
-      const pulse = 1.0 + Math.sin(this.time * 2.2) * 0.06;
+      const pulse = 1.0 + Math.sin(this.time * 1.8) * 0.05;
       this.exitRing.scale.setScalar(pulse);
-      this.exitRingMat.opacity = 0.58 + Math.sin(this.time * 2.2) * 0.16;
+      this.exitRingMat.opacity = 0.62 + Math.sin(this.time * 1.8) * 0.14;
+    }
+    if (this.exitWaveMat && this.exitWaveRing) {
+      const cycle = (this.time * 0.45) % 1.0;
+      const s = 1.0 + cycle * 0.65;
+      this.exitWaveRing.scale.setScalar(s);
+      this.exitWaveMat.opacity = Math.max(0, (1.0 - cycle) * 0.42);
     }
     if (this.exitInnerBeamMat) {
       this.exitInnerBeamMat.opacity = 0.24 + Math.sin(this.time * 1.8) * 0.05;
@@ -1308,6 +1456,7 @@ class RainLand {
       d.mesh.rotation.y = this.time * 2.0;
     }
 
+    // 周囲の雨粒波紋（ランダム位置で静かに広がる・脱出光ポイント内は除外）
     this._ambientRippleTimer += dt;
     if (this._ambientRippleTimer >= 0.085) {
       this._ambientRippleTimer = 0;
@@ -1319,6 +1468,7 @@ class RainLand {
       }
     }
 
+    // プレイヤー・仲間の水場歩行波紋＆水しぶき
     this._hasPrevLocal = this._checkWalkerInWater(
       playerPos,
       this._prevLocalPos,
@@ -1364,6 +1514,7 @@ class RainLand {
       }
     }
 
+    // プレイヤー周辺に降る雨（光ポイント半径内は雨が降らない）
     const posArr = this.rainGeo.attributes.position.array;
     const half = this.rainBoxHalf;
     const spanXZ = half * 2;

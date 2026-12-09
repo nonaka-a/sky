@@ -1200,6 +1200,7 @@ class MaimaiGame {
 
       const rainCloud = this.world.rainCloud;
       const rainCloudLocalX = rainCloud ? this.player.position.x - rainCloud.position.x : 0;
+      const rainCloudLocalY = rainCloud ? this.player.position.y - rainCloud.position.y : 0;
       const rainCloudLocalZ = rainCloud ? this.player.position.z - rainCloud.position.z : 0;
       const rainCloudDistance = Math.hypot(rainCloudLocalX, rainCloudLocalZ);
       const descendingThroughRain =
@@ -1208,9 +1209,10 @@ class MaimaiGame {
         this.currentArea === 'sky' &&
         this.areaPortalCooldown <= 0 &&
         rainCloud &&
+        !this.player.isGrounded &&
         this.player.velocity.y < -1.0 &&
         rainCloudDistance <= rainCloud.poolRadius &&
-        this.player.position.y <= rainCloud.position.y + 0.8 &&
+        rainCloudLocalY <= -0.8 &&
         this.player.position.y >= rainCloud.position.y - 24.0;
 
       if (descendingThroughRain) {

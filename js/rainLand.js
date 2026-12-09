@@ -238,9 +238,9 @@ class RainLand {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color(0x3a4c69) },
-        midColor: { value: new THREE.Color(0x556c8a) },
-        bottomColor: { value: new THREE.Color(0x6b829e) }
+        topColor: { value: new THREE.Color(0x123d86) },
+        midColor: { value: new THREE.Color(0x245aa6) },
+        bottomColor: { value: new THREE.Color(0x4d9fe0) }
       },
       vertexShader: `
         varying vec3 vDir;
@@ -266,7 +266,7 @@ class RainLand {
     this.skyDome.renderOrder = -10;
     this.scene.add(this.skyDome);
 
-    this.scene.fog = new THREE.Fog(0x647a96, 55, 195);
+    this.scene.fog = new THREE.Fog(0x2b5c9c, 55, 195);
 
     const hemi = new THREE.HemisphereLight(0xc8dcf2, 0x465b78, 0.88);
     this.scene.add(hemi);
@@ -350,8 +350,8 @@ class RainLand {
       stencilFunc: THREE.AlwaysStencilFunc,
       stencilZPass: THREE.ReplaceStencilOp,
       uniforms: {
-        deepColor: { value: new THREE.Color(0x1a2e58) },
-        glanceColor: { value: new THREE.Color(0x6faad1) }
+        deepColor: { value: new THREE.Color(0x0e4caa) },
+        glanceColor: { value: new THREE.Color(0x63c8f1) }
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -384,9 +384,9 @@ class RainLand {
 
     // 外周の雲の縁
     const puffGeo = new THREE.SphereGeometry(1, 12, 10);
-    const rimCloudLightMat = new THREE.MeshToonMaterial({ color: 0xdbe5f2 });
-    const rimCloudMidMat = new THREE.MeshToonMaterial({ color: 0xbac8da });
-    const rimCloudDarkMat = new THREE.MeshToonMaterial({ color: 0x7c8a9e });
+    const rimCloudLightMat = new THREE.MeshToonMaterial({ color: 0x8fc5f4 });
+    const rimCloudMidMat = new THREE.MeshToonMaterial({ color: 0x4e8fd4 });
+    const rimCloudDarkMat = new THREE.MeshToonMaterial({ color: 0x24529a });
 
     const rimCount = 128;
     const dummy = new THREE.Object3D();
@@ -471,15 +471,15 @@ class RainLand {
 
     const ceilingDisc = new THREE.Mesh(
       new THREE.CircleGeometry(240, 32),
-      new THREE.MeshBasicMaterial({ color: 0x435570, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0x163f87, side: THREE.DoubleSide })
     );
     ceilingDisc.rotation.x = Math.PI / 2;
     ceilingDisc.position.y = 96.0;
     this.overheadGroup.add(ceilingDisc);
 
     const puffGeo = new THREE.SphereGeometry(1, 12, 9);
-    const cloudDarkA = new THREE.MeshToonMaterial({ color: 0x4f6482 });
-    const cloudDarkB = new THREE.MeshToonMaterial({ color: 0x627796 });
+    const cloudDarkA = new THREE.MeshToonMaterial({ color: 0x24529a });
+    const cloudDarkB = new THREE.MeshToonMaterial({ color: 0x3977c4 });
 
     const dummy = new THREE.Object3D();
     const listA = [];
@@ -531,7 +531,7 @@ class RainLand {
 
     const outerGeo = new THREE.CylinderGeometry(2.8, 5.2, beamHeight, 28, 1, true);
     const outerBeamMat = new THREE.MeshBasicMaterial({
-      color: 0xdff6ff,
+      color: 0xb9efff,
       transparent: true,
       opacity: 0.16,
       depthWrite: false,
@@ -545,7 +545,7 @@ class RainLand {
 
     const innerGeo = new THREE.CylinderGeometry(1.2, 2.6, beamHeight, 24, 1, true);
     const innerBeamMat = new THREE.MeshBasicMaterial({
-      color: 0xfffbe0,
+      color: 0xe1f9ff,
       transparent: true,
       opacity: 0.28,
       depthWrite: false,
@@ -560,7 +560,7 @@ class RainLand {
 
     // 光の柱の水面鏡像
     const reflOuterMat = new THREE.MeshBasicMaterial({
-      color: 0xdff6ff,
+      color: 0xb9efff,
       transparent: true,
       opacity: 0.12,
       depthWrite: false,
@@ -579,7 +579,7 @@ class RainLand {
     this.exitLightGroup.add(reflOuter);
 
     const reflInnerMat = new THREE.MeshBasicMaterial({
-      color: 0xfffbe0,
+      color: 0xe1f9ff,
       transparent: true,
       opacity: 0.2,
       depthWrite: false,
@@ -599,7 +599,7 @@ class RainLand {
     this.exitReflInnerMat = reflInnerMat;
 
     const poolGlowMat = new THREE.MeshBasicMaterial({
-      map: this._createGlowTexture('rgba(255, 253, 224, 0.95)', 'rgba(185, 242, 255, 0.45)'),
+      map: this._createGlowTexture('rgba(225, 250, 255, 0.95)', 'rgba(105, 211, 255, 0.5)'),
       transparent: true,
       opacity: 0.85,
       depthWrite: false,
@@ -612,7 +612,7 @@ class RainLand {
 
     // 水面に広がる静かな呼吸の光リング（二重構造）
     this.exitRingMat = new THREE.MeshBasicMaterial({
-      color: 0xfff7c2,
+      color: 0xc9f4ff,
       transparent: true,
       opacity: 0.72,
       depthWrite: false
@@ -643,7 +643,7 @@ class RainLand {
     const dustGeo = new THREE.OctahedronGeometry(0.14, 0);
     for (let i = 0; i < 18; i++) {
       const mat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? 0xfff8c7 : 0xcbf6ff,
+        color: i % 2 === 0 ? 0xd9f8ff : 0x8edcff,
         transparent: true,
         opacity: 0.8,
         blending: THREE.AdditiveBlending,

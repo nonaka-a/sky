@@ -94,6 +94,7 @@ class ControlsManager {
     };
     this.leftZone.addEventListener('pointerup', releaseJoy);
     this.leftZone.addEventListener('pointercancel', releaseJoy);
+    this.leftZone.addEventListener('lostpointercapture', releaseJoy);
 
     // カメラ視点変更エリア
     this.rightZone.addEventListener('pointerdown', (e) => {
@@ -179,6 +180,12 @@ class ControlsManager {
         this.jumpReleased = true;
       }
       this.keys[e.code] = false;
+    });
+
+    window.addEventListener('blur', () => this.reset());
+    window.addEventListener('pagehide', () => this.reset());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.reset();
     });
   }
 

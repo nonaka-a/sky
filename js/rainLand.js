@@ -1143,31 +1143,44 @@ class RainLand {
       root.scale.set(1, -1, 1);
       root.renderOrder = -2;
 
-      const bodyPivot = new THREE.Group();
+      const bodyPivot = playerObj.bodyPivot.clone(true);
+      const sourceMeshes = [];
+      const reflectionMeshes = [];
+      playerObj.bodyPivot.traverse((child) => {
+        if (child.isMesh) sourceMeshes.push(child);
+      });
+      bodyPivot.traverse((child) => {
+        if (child.isMesh) reflectionMeshes.push(child);
+      });
+      reflectionMeshes.forEach((mesh, index) => {
+        const sourceMesh = sourceMeshes[index];
+        const material = sourceMesh.material.clone();
+        material.transparent = true;
+        material.opacity = sourceMesh === playerObj.sphereMesh
+          ? 0.34
+          : sourceMesh === playerObj.outlineMesh
+            ? 0.14
+            : sourceMesh === playerObj.sunglassesHolder.children[0]
+              ? 0.3
+              : 0.26;
+        material.depthWrite = false;
+        material.depthTest = true;
+        material.side = sourceMesh === playerObj.sphereMesh ? THREE.FrontSide : THREE.DoubleSide;
+        material.stencilWrite = true;
+        material.stencilRef = 1;
+        material.stencilFunc = THREE.EqualStencilFunc;
+        mesh.material = material;
+      });
       root.add(bodyPivot);
 
-      const rollHolder = new THREE.Group();
-      bodyPivot.add(rollHolder);
-
-      const geo = new THREE.SphereGeometry(playerObj.radius, 28, 24);
-      const mat = new THREE.MeshBasicMaterial({
-        map: playerObj.faceTexture,
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false,
-        depthTest: true,
-        side: THREE.BackSide,
-        stencilWrite: true,
-        stencilRef: 1,
-        stencilFunc: THREE.EqualStencilFunc
-      });
-
-      const sphere = new THREE.Mesh(geo, mat);
-      sphere.rotation.y = -Math.PI / 2;
-      rollHolder.add(sphere);
+      const reflectionSphere = reflectionMeshes[sourceMeshes.indexOf(playerObj.sphereMesh)];
 
       this.scene.add(root);
-      entry = { root, bodyPivot, rollHolder, mat };
+      entry = {
+        root,
+        bodyPivot,
+        mat: reflectionSphere.material
+      };
       this.reflectionPool.set(key, entry);
     }
 
@@ -1184,8 +1197,16 @@ class RainLand {
     }
 
     entry.root.visible = true;
-    const xzScale = 1 / Math.sqrt(playerObj.squashY);
-    entry.bodyPivot.scale.set(xzScale, playerObj.squashY, xzScale);
+    const syncTransforms = (source, target) => {
+      target.position.copy(source.position);
+      target.quaternion.copy(source.quaternion);
+      target.scale.copy(source.scale);
+      target.visible = source.visible;
+      for (let i = 0; i < source.children.length; i++) {
+        if (target.children[i]) syncTransforms(source.children[i], target.children[i]);
+      }
+    };
+    syncTransforms(playerObj.bodyPivot, entry.bodyPivot);
 
     const bottomOffset = (playerObj.squashY - 1.0) * playerObj.radius * 0.65;
     entry.root.position.set(
@@ -1193,7 +1214,6 @@ class RainLand {
       -(playerObj.position.y + bottomOffset),
       playerObj.position.z
     );
-    entry.rollHolder.quaternion.copy(playerObj.rollQuat);
   }
 
   syncReflections(localPlayer, remotePlayer, isPartnerHere) {

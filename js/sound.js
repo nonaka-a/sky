@@ -13,7 +13,7 @@ class SoundManager {
       giant_island: { url: 'sounds/BGM_giant.mp3', volume: 0.42 },
       mini_giantRace: { url: 'sounds/BGM_giantRace.mp3', volume: 0.42 },
       mini_hideSeek: { url: 'sounds/BGM_kakurenbo.mp3', volume: 0.42 },
-      rain_land: { url: 'sounds/BGM_rain.mp3', volume: 0.42 }
+      rain_land: { url: 'sounds/BGM_rain.mp3', volume: 0.48 }
     };
     this.bgmBuffers = {};
     this.bgmLoadPromises = {};
@@ -103,7 +103,7 @@ class SoundManager {
     if (!this.rainBgmAudio && typeof Audio !== 'undefined') {
       this.rainBgmAudio = new Audio('sounds/BGM_rain.mp3');
       this.rainBgmAudio.loop = true;
-      this.rainBgmAudio.volume = 0.42;
+      this.rainBgmAudio.volume = 0.48;
     }
     return this.rainBgmAudio;
   }

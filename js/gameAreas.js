@@ -769,6 +769,7 @@ Object.assign(MaimaiGame.prototype, {
 
       this._syncWingsButtonAndEquip();
       const spawnPos = this.rainLand.getStartPosition(this.player.radius);
+      spawnPos.y += 2.2;
       const lookYaw = Math.atan2(
         this.rainLand.exitPoint.x - spawnPos.x,
         this.rainLand.exitPoint.z - spawnPos.z

@@ -20,6 +20,7 @@ class UIManager {
     this.dialogueAvatarAngel = document.getElementById('dialogue-avatar-angel');
     this.dialogueAvatarGiantRed = document.getElementById('dialogue-avatar-giant-red');
     this.dialogueAvatarTransparent = document.getElementById('dialogue-avatar-transparent');
+    this.dialogueAvatarWhite = document.getElementById('dialogue-avatar-white');
     this.dialogueChoices = document.getElementById('dialogue-choices');
     this.dialogueTapHint = document.getElementById('dialogue-tap-hint');
     this.btnDialogueYes = document.getElementById('btn-dialogue-yes');
@@ -952,6 +953,7 @@ class UIManager {
     const isAngel = speaker === 'angel';
     const isGiantRed = speaker === 'giant_red';
     const isTransparent = speaker === 'transparent';
+    const isWhite = speaker === 'white';
     const isNarration = speaker === 'narration';
     this.dialogueBox.classList.toggle('star', isStar);
     this.dialogueBox.classList.toggle('purple', isPurple);
@@ -959,6 +961,7 @@ class UIManager {
     this.dialogueBox.classList.toggle('angel', isAngel);
     this.dialogueBox.classList.toggle('giantRed', isGiantRed);
     this.dialogueBox.classList.toggle('transparent', isTransparent);
+    this.dialogueBox.classList.toggle('white', isWhite);
     this.dialogueBox.classList.toggle('narration', isNarration);
     this.dialogueBox.classList.toggle('clickable', !!clickable);
     this._isDialogueClickable = !!clickable;
@@ -979,9 +982,11 @@ class UIManager {
                   ? 'おみせの天使'
                   : (isGiantRed
                       ? 'デカあかまいまい'
-                      : (isTransparent ? 'とうめいまいまい' : 'ハートちゃん')))));
+                      : (isTransparent
+                          ? 'とうめいまいまい'
+                          : (isWhite ? 'しろまいまい' : 'ハートちゃん'))))));
 
-    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel || isGiantRed || isTransparent || isNarration);
+    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel || isGiantRed || isTransparent || isWhite || isNarration);
     this.dialogueAvatarStar.classList.toggle('hidden', !isStar);
     this.dialogueAvatarPurple.classList.toggle('hidden', !isPurple);
     this.dialogueAvatarPink.classList.toggle('hidden', !isPink);
@@ -991,6 +996,9 @@ class UIManager {
     }
     if (this.dialogueAvatarTransparent) {
       this.dialogueAvatarTransparent.classList.toggle('hidden', !isTransparent);
+    }
+    if (this.dialogueAvatarWhite) {
+      this.dialogueAvatarWhite.classList.toggle('hidden', !isWhite);
     }
 
     this.dialogueText.textContent = message;

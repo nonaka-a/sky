@@ -2046,3 +2046,401 @@ class TransparentMaimaiBuddy {
     this.dropShadow.scale.setScalar(shadowScale);
   }
 }
+
+class WhiteMaimaiBuddy {
+  constructor(anchorPos, lookTarget = null) {
+    this.anchorPos = anchorPos.clone();
+    this.radius = 0.6;
+    this.baseYaw = lookTarget
+      ? Math.atan2(lookTarget.x - anchorPos.x, lookTarget.z - anchorPos.z)
+      : Math.PI * 0.25;
+    this.facingYaw = this.baseYaw;
+    this.squashY = 1.0;
+
+    this.isTalking = false;
+    this.expression = 'normal';
+    this.exprTimer = 0;
+    this.blinkTimer = 3.0;
+    this.isBlinking = false;
+
+    this.group = new THREE.Group();
+    this.bodyPivot = new THREE.Group();
+    this.group.add(this.bodyPivot);
+
+    this._createVisuals();
+    this.group.position.copy(this.anchorPos);
+    this.group.rotation.y = this.facingYaw;
+  }
+
+  reset() {
+    this.isTalking = false;
+    this.facingYaw = this.baseYaw;
+    this.squashY = 1.0;
+    this.group.position.copy(this.anchorPos);
+    this.group.rotation.y = this.facingYaw;
+    this.dropShadow.position.set(
+      this.anchorPos.x,
+      this.anchorPos.y - this.radius + 0.04,
+      this.anchorPos.z
+    );
+    this.dropShadow.scale.setScalar(1.0);
+    this.setExpression('normal');
+  }
+
+  setTalking(talking) {
+    this.isTalking = !!talking;
+  }
+
+  _createStarGeo() {
+    const starShape = new THREE.Shape();
+    const outerR = 0.165;
+    const innerR = 0.082;
+    const points = 5;
+    for (let i = 0; i < points * 2; i++) {
+      const ang = (i * Math.PI) / points + Math.PI / 2;
+      const r = i % 2 === 0 ? outerR : innerR;
+      const x = Math.cos(ang) * r;
+      const y = Math.sin(ang) * r;
+      if (i === 0) starShape.moveTo(x, y);
+      else starShape.lineTo(x, y);
+    }
+    starShape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(starShape, {
+      depth: 0.04,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.015,
+      bevelSegments: 2,
+      curveSegments: 6
+    });
+    geo.center();
+    return geo;
+  }
+
+  _createMustacheGeo() {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0.045);
+    shape.bezierCurveTo(0.08, 0.10, 0.22, 0.07, 0.30, -0.04);
+    shape.bezierCurveTo(0.36, -0.11, 0.42, -0.07, 0.44, -0.01);
+    shape.bezierCurveTo(0.45, -0.10, 0.38, -0.19, 0.26, -0.18);
+    shape.bezierCurveTo(0.15, -0.17, 0.07, -0.09, 0, -0.09);
+    shape.bezierCurveTo(-0.07, -0.09, -0.15, -0.17, -0.26, -0.18);
+    shape.bezierCurveTo(-0.38, -0.19, -0.45, -0.10, -0.44, -0.01);
+    shape.bezierCurveTo(-0.42, -0.07, -0.36, -0.11, -0.30, -0.04);
+    shape.bezierCurveTo(-0.22, 0.07, -0.08, 0.10, 0, 0.045);
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.08,
+      bevelEnabled: true,
+      bevelThickness: 0.035,
+      bevelSize: 0.026,
+      bevelSegments: 3,
+      curveSegments: 14
+    });
+    geo.center();
+    return geo;
+  }
+
+  _createBentConeGeo(radius, height) {
+    const geo = new THREE.ConeGeometry(radius, height, 24, 16, false);
+    const pos = geo.attributes.position;
+    const halfH = height * 0.5;
+    let tipX = 0;
+    let tipY = 0;
+    let tipZ = 0;
+    let tipCount = 0;
+
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const t = THREE.MathUtils.clamp((vy + halfH) / height, 0, 1);
+
+      const bendZ = -Math.pow(t, 1.65) * 0.42 - Math.max(0, t - 0.7) * 0.45;
+      const bendX = -Math.pow(t, 1.7) * 0.16;
+      const droopY = -Math.pow(Math.max(0, t - 0.68) / 0.32, 1.5) * 0.16;
+
+      const nx = vx + bendX;
+      const ny = vy + halfH + droopY;
+      const nz = vz + bendZ;
+      pos.setXYZ(i, nx, ny, nz);
+
+      if (t > 0.98) {
+        tipX += nx;
+        tipY += ny;
+        tipZ += nz;
+        tipCount++;
+      }
+    }
+    geo.computeVertexNormals();
+    const tipPos = tipCount > 0
+      ? new THREE.Vector3(tipX / tipCount, tipY / tipCount, tipZ / tipCount)
+      : new THREE.Vector3(-0.16, height - 0.16, -0.55);
+    return { geo, tipPos };
+  }
+
+  _createVisuals() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 1024;
+    this.canvas.height = 512;
+    this.ctx = this.canvas.getContext('2d');
+    this.texture = new THREE.CanvasTexture(this.canvas);
+    this.texture.encoding = THREE.sRGBEncoding;
+
+    this._drawFace('normal', false);
+
+    const sphereGeo = new THREE.SphereGeometry(this.radius, 36, 36);
+    const sphereMat = new THREE.MeshBasicMaterial({ map: this.texture });
+    this.sphereMesh = new THREE.Mesh(sphereGeo, sphereMat);
+    this.sphereMesh.rotation.y = -Math.PI / 2;
+    this.bodyPivot.add(this.sphereMesh);
+
+    const outlineMat = new THREE.MeshBasicMaterial({
+      color: 0x1d222b,
+      side: THREE.BackSide
+    });
+    const outlineGeo = new THREE.SphereGeometry(this.radius * 1.075, 32, 32);
+    this.bodyPivot.add(new THREE.Mesh(outlineGeo, outlineMat));
+
+    // 立体ヒゲ（前面下部）
+    const mustacheGeo = this._createMustacheGeo();
+    const mustacheMat = new THREE.MeshToonMaterial({ color: 0x6b728e });
+    this.mustacheGroup = new THREE.Group();
+    this.mustacheGroup.position.set(0, -0.10, 0.56);
+    this.mustacheGroup.rotation.x = 0.14;
+
+    const mustacheMesh = new THREE.Mesh(mustacheGeo, mustacheMat);
+    const mustacheOutline = new THREE.Mesh(mustacheGeo, outlineMat);
+    mustacheOutline.scale.set(1.09, 1.13, 1.24);
+    this.mustacheGroup.add(mustacheMesh);
+    this.mustacheGroup.add(mustacheOutline);
+    this.bodyPivot.add(this.mustacheGroup);
+
+    // 魔法使いの緑の三角帽子＋星飾り
+    this.hatGroup = new THREE.Group();
+    this.hatGroup.position.set(0, 0.36, -0.02);
+    this.hatGroup.rotation.x = -0.10;
+    this.bodyPivot.add(this.hatGroup);
+
+    const hatGreenMat = new THREE.MeshToonMaterial({ color: 0x359c5b });
+    const hatBandMat = new THREE.MeshToonMaterial({ color: 0x246e3f });
+    const starYellowMat = new THREE.MeshToonMaterial({ color: 0xffcf40 });
+
+    // つば（ブリム）
+    const brimGeo = new THREE.CylinderGeometry(0.86, 0.88, 0.068, 28);
+    const brimMesh = new THREE.Mesh(brimGeo, hatGreenMat);
+    const brimOutline = new THREE.Mesh(brimGeo, outlineMat);
+    brimOutline.scale.set(1.055, 1.65, 1.055);
+    this.hatGroup.add(brimMesh);
+    this.hatGroup.add(brimOutline);
+
+    // 付け根の濃い緑帯
+    const bandGeo = new THREE.CylinderGeometry(0.45, 0.505, 0.14, 24);
+    const bandMesh = new THREE.Mesh(bandGeo, hatBandMat);
+    bandMesh.position.y = 0.08;
+    this.hatGroup.add(bandMesh);
+
+    // 曲がった三角コーン
+    const { geo: coneGeo, tipPos } = this._createBentConeGeo(0.49, 1.06);
+    const coneMesh = new THREE.Mesh(coneGeo, hatGreenMat);
+    coneMesh.position.y = 0.02;
+    const coneOutline = new THREE.Mesh(coneGeo, outlineMat);
+    coneOutline.position.y = 0.02;
+    coneOutline.scale.set(1.08, 1.045, 1.08);
+    this.hatGroup.add(coneMesh);
+    this.hatGroup.add(coneOutline);
+
+    // 星の飾り（3個：先端に1個、前面左右に2個）
+    const starGeo = this._createStarGeo();
+    const addHatStar = (sx, sy, sz, rotY, rotX, scale = 1.0) => {
+      const sg = new THREE.Group();
+      sg.position.set(sx, sy, sz);
+      sg.rotation.y = rotY;
+      sg.rotation.x = rotX;
+      sg.scale.setScalar(scale);
+      const sm = new THREE.Mesh(starGeo, starYellowMat);
+      const so = new THREE.Mesh(starGeo, outlineMat);
+      so.scale.set(1.18, 1.18, 1.35);
+      sg.add(sm);
+      sg.add(so);
+      this.hatGroup.add(sg);
+    };
+
+    // 先端の星
+    addHatStar(tipPos.x, tipPos.y + 0.01, tipPos.z - 0.02, 0.3, 0.15, 0.96);
+    // 前面左・右の星
+    addHatStar(-0.26, 0.16, 0.43, -0.52, -0.18, 0.88);
+    addHatStar(0.26, 0.16, 0.43, 0.52, -0.18, 0.88);
+
+    // 足元の丸い影
+    const shadowGeo = new THREE.CircleGeometry(this.radius * 0.95, 24);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x3b4d63,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false
+    });
+    this.dropShadow = new THREE.Mesh(shadowGeo, shadowMat);
+    this.dropShadow.rotation.x = -Math.PI / 2;
+    this.dropShadow.position.set(
+      this.anchorPos.x,
+      this.anchorPos.y - this.radius + 0.04,
+      this.anchorPos.z
+    );
+  }
+
+  _drawFace(expr, blinking) {
+    const ctx = this.ctx;
+    const w = 1024;
+    const h = 512;
+    ctx.clearRect(0, 0, w, h);
+
+    // 白い本体ベース
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+
+    // 下側・側面にイラスト風のやさしいグレー影
+    const shadeGrad = ctx.createLinearGradient(0, h * 0.52, 0, h);
+    shadeGrad.addColorStop(0, 'rgba(220, 224, 234, 0)');
+    shadeGrad.addColorStop(1, 'rgba(216, 220, 232, 0.92)');
+    ctx.fillStyle = shadeGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    const cx = w * 0.5;
+    const cy = h * 0.50;
+    const eyeY = cy - 16;
+    const eyeOffX = 48;
+
+    const drawDroopEye = (side) => {
+      const ex = cx + side * eyeOffX;
+      ctx.save();
+      ctx.translate(ex, eyeY);
+      ctx.rotate(side * 0.42);
+
+      if (blinking) {
+        ctx.strokeStyle = '#1d222b';
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-22, 2);
+        ctx.quadraticCurveTo(0, 8, 22, 2);
+        ctx.stroke();
+      } else {
+        // 画像の垂れた半月・八の字の目
+        const lift = expr === 'happy' ? -4 : 0;
+        ctx.fillStyle = '#6b728e';
+        ctx.strokeStyle = '#1d222b';
+        ctx.lineWidth = 7.5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-27, 6);
+        ctx.quadraticCurveTo(0, -14 + lift, 27, 6);
+        ctx.quadraticCurveTo(0, 1 + lift, -27, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    drawDroopEye(-1);
+    drawDroopEye(1);
+
+    this.texture.needsUpdate = true;
+  }
+
+  setExpression(expr, duration = 0) {
+    if (this.expression !== expr) {
+      this.expression = expr;
+      this._drawFace(this.expression, this.isBlinking);
+    }
+    if (duration > 0) {
+      this.exprTimer = duration;
+    }
+  }
+
+  resolveCollision(pos, vel, radius) {
+    const curPos = this.group.position;
+    const dx = pos.x - curPos.x;
+    const dy = pos.y - curPos.y;
+    const dz = pos.z - curPos.z;
+    const distSq = dx * dx + dy * dy + dz * dz;
+    const minDist = radius + this.radius;
+    if (distSq >= minDist * minDist || distSq < 0.00001) return false;
+
+    const dist = Math.sqrt(distSq);
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const nz = dz / dist;
+    const pen = minDist - dist;
+
+    pos.x += nx * pen;
+    pos.y += ny * pen;
+    pos.z += nz * pen;
+
+    const vn = vel.x * nx + vel.y * ny + vel.z * nz;
+    if (vn < 0) {
+      vel.x -= nx * vn;
+      vel.y -= ny * vn;
+      vel.z -= nz * vn;
+    }
+    return true;
+  }
+
+  update(time, dt, playerPos) {
+    this.blinkTimer -= dt;
+    if (this.blinkTimer <= 0) {
+      this.isBlinking = !this.isBlinking;
+      this.blinkTimer = this.isBlinking ? 0.14 : (3.0 + Math.random() * 3.0);
+      this._drawFace(this.expression, this.isBlinking);
+    }
+
+    if (this.exprTimer > 0) {
+      this.exprTimer -= dt;
+      if (this.exprTimer <= 0) {
+        this.setExpression('normal');
+      }
+    }
+
+    const distPlayer = playerPos ? this.anchorPos.distanceTo(playerPos) : Infinity;
+    let hopY = 0;
+    let targetSquash = 1.0;
+    let targetYaw = this.baseYaw;
+
+    if (this.isTalking || distPlayer < 6.0) {
+      targetYaw = Math.atan2(playerPos.x - this.anchorPos.x, playerPos.z - this.anchorPos.z);
+      const wave = Math.max(0, Math.sin(time * (this.isTalking ? 3.8 : 2.6)));
+      hopY = wave * (this.isTalking ? 0.14 : 0.08);
+      targetSquash = wave > 0.2 ? 1.06 : 0.96;
+    } else {
+      const idleWave = Math.sin(time * 1.6);
+      hopY = Math.max(0, idleWave) * 0.04;
+      targetSquash = 1.0 + idleWave * 0.025;
+    }
+
+    const diff = Math.atan2(Math.sin(targetYaw - this.facingYaw), Math.cos(targetYaw - this.facingYaw));
+    this.facingYaw += diff * Math.min(1, dt * 6);
+
+    this.squashY = THREE.MathUtils.lerp(this.squashY, targetSquash, Math.min(1, dt * 12));
+    const xzScale = 1 / Math.sqrt(this.squashY);
+    this.bodyPivot.scale.set(xzScale, this.squashY, xzScale);
+
+    const bottomOffset = (this.squashY - 1.0) * this.radius * 0.65;
+    this.group.position.set(
+      this.anchorPos.x,
+      this.anchorPos.y + hopY + bottomOffset,
+      this.anchorPos.z
+    );
+    this.group.rotation.y = this.facingYaw;
+
+    this.dropShadow.position.set(
+      this.anchorPos.x,
+      this.anchorPos.y - this.radius + 0.04,
+      this.anchorPos.z
+    );
+    const shadowScale = THREE.MathUtils.clamp(1.0 - hopY * 0.45, 0.72, 1.0);
+    this.dropShadow.scale.setScalar(shadowScale);
+  }
+}

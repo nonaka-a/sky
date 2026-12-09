@@ -408,6 +408,30 @@ body.pseudo-fullscreen #game-container {
   background: linear-gradient(90deg, #5ed6f5 0%, #3a9fd4 100%);
 }
 
+.dialogue-box.white {
+  box-shadow:
+    0 14px 34px rgba(105, 134, 168, 0.24),
+    0 4px 14px rgba(53, 156, 91, 0.24);
+}
+
+.dialogue-box.white .dialogue-inner {
+  border-color: rgba(88, 178, 118, 0.56);
+  background: linear-gradient(135deg, rgba(244, 252, 247, 0.94) 0%, rgba(255, 255, 255, 0.88) 100%);
+}
+
+.dialogue-box.white .dialogue-avatar {
+  background: #e9f7ee;
+  box-shadow: 0 3px 8px rgba(53, 156, 91, 0.22);
+}
+
+.dialogue-box.white .dialogue-speaker {
+  background: linear-gradient(90deg, #43b56c 0%, #2a7f4a 100%);
+}
+
+.dialogue-box.white .dialogue-tap-hint {
+  color: #2d864f;
+}
+
 .dialogue-choices {
   display: flex;
   gap: 8px;

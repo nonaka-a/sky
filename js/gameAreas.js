@@ -753,6 +753,12 @@ Object.assign(MaimaiGame.prototype, {
     this.isRainExitAsking = false;
     this.isTouchingRainCloud = false;
     this.isTouchingRainExit = false;
+    this.isTouchingWhite = false;
+    this.whiteTalk.active = false;
+    this.whiteTalk.index = 0;
+    if (this.rainLand && this.rainLand.whiteBuddy) {
+      this.rainLand.whiteBuddy.reset();
+    }
     this.ui.hideDialogue();
     this.ui.setRespawnFlash(true);
     this.sound.playRespawn();
@@ -797,6 +803,12 @@ Object.assign(MaimaiGame.prototype, {
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
     this.isTouchingRainExit = false;
+    this.isTouchingWhite = false;
+    this.whiteTalk.active = false;
+    this.whiteTalk.index = 0;
+    if (this.rainLand && this.rainLand.whiteBuddy) {
+      this.rainLand.whiteBuddy.setTalking(false);
+    }
     this.ui.hideDialogue();
     this.ui.setRespawnFlash(true);
     this.sound.playRespawn();

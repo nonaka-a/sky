@@ -58,6 +58,7 @@ class MaimaiGame {
     this.isTouchingPurple = false;
     this.isTouchingPink = false;
     this.isTouchingTransparent = false;
+    this.isTouchingWhite = false;
     this.isTouchingRainCloud = false;
     this.isTouchingRainExit = false;
     this.isStarAsking = false;
@@ -65,6 +66,15 @@ class MaimaiGame {
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
     this.pinkDialogueIndex = 0;
+    this.whiteTalk = {
+      active: false,
+      lines: [
+        'おや、あかまいまい。こんなところで会うとわのぉ。',
+        'ここはレインランド、ずーっと雨がふりつずける静かなばしょじゃ。',
+        'わしはここが好きでの。よく景色をながめにくるんじゃよ'
+      ],
+      index: 0
+    };
 
     // 豆の木イベントカットシーン状態
     this.beanstalkCutscene = {
@@ -225,12 +235,18 @@ class MaimaiGame {
     this.isTouchingPurple = false;
     this.isTouchingPink = false;
     this.isTouchingTransparent = false;
+    this.isTouchingWhite = false;
     this.isTouchingRainCloud = false;
     this.isTouchingRainExit = false;
     this.isPinkAsking = false;
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
     this.pinkDialogueIndex = 0;
+    this.whiteTalk.active = false;
+    this.whiteTalk.index = 0;
+    if (this.rainLand && this.rainLand.whiteBuddy) {
+      this.rainLand.whiteBuddy.reset();
+    }
 
     const isYellow = mode === 'guest';
     this.player.setScene(this.scene);
@@ -295,6 +311,7 @@ class MaimaiGame {
     this.isTouchingPurple = false;
     this.isTouchingPink = false;
     this.isTouchingTransparent = false;
+    this.isTouchingWhite = false;
     this.isTouchingRainCloud = false;
     this.isTouchingRainExit = false;
     this.isStarAsking = false;
@@ -302,6 +319,11 @@ class MaimaiGame {
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
     this.pinkDialogueIndex = 0;
+    this.whiteTalk.active = false;
+    this.whiteTalk.index = 0;
+    if (this.rainLand && this.rainLand.whiteBuddy) {
+      this.rainLand.whiteBuddy.reset();
+    }
     this.isAtShopCounter = false;
     this.wingsDesired = false;
     this.sunglassesDesired = false;
@@ -441,7 +463,8 @@ class MaimaiGame {
         this.isRainCloudAsking ||
         this.isRainExitAsking ||
         this.isGiantRedAsking ||
-        this.giantRaceResultTalk.active
+        this.giantRaceResultTalk.active ||
+        this.whiteTalk.active
     );
     this.physics.updateCooldowns(dt);
     if (this.areaPortalCooldown > 0) this.areaPortalCooldown -= dt;
@@ -851,17 +874,20 @@ class MaimaiGame {
       this.player.isRidingPartner = false;
     }
 
-    const isResultTalking = this.currentArea === 'giant_island' && this.giantRaceResultTalk.active;
+    const isTalkLocked =
+      (this.currentArea === 'giant_island' && this.giantRaceResultTalk.active) ||
+      (this.currentArea === 'rain_land' && this.whiteTalk.active);
     const rawMove = this.controls.getMoveVector();
-    const move = isResultTalking ? { x: 0, y: 0 } : rawMove;
-    const inputMag = isResultTalking ? 0 : Math.min(1, Math.hypot(move.x, move.y));
+    const move = isTalkLocked ? { x: 0, y: 0 } : rawMove;
+    const inputMag = isTalkLocked ? 0 : Math.min(1, Math.hypot(move.x, move.y));
     const rawJumpPressed = this.controls.consumeJump();
     const rawJumpReleased = this.controls.consumeJumpRelease();
-    const jumpPressed = isResultTalking ? false : rawJumpPressed;
-    const jumpReleased = isResultTalking ? false : rawJumpReleased;
-    const isJumpHolding = isResultTalking ? false : this.controls.isJumpHolding();
+    const jumpPressed = isTalkLocked ? false : rawJumpPressed;
+    const jumpReleased = isTalkLocked ? false : rawJumpReleased;
+    const isJumpHolding = isTalkLocked ? false : this.controls.isJumpHolding();
 
     let giantCollisionRes = null;
+    let rainCollisionRes = null;
     let touchedTransparent = false;
 
     if (this.currentArea === 'giant_island' && this.giantIntro.active) {
@@ -1017,15 +1043,15 @@ class MaimaiGame {
             }
           }
         } else if (this.currentArea === 'rain_land') {
-          const hit = this.rainLand.resolveCollisions(
+          rainCollisionRes = this.rainLand.resolveCollisions(
             this.player.position,
             this.player.velocity,
             this.player.radius
           );
-          if (hit.hitGround) {
+          if (rainCollisionRes.hitGround) {
             this.player.isGrounded = true;
             this.player.airJumpsLeft = this.player.getMaxAirJumps();
-            if (!wasGrounded && hit.hardLandingVn < -4.5) {
+            if (!wasGrounded && rainCollisionRes.hardLandingVn < -4.5) {
               this.player.triggerSquash(0.66);
               this.player.setExpression('land', 0.25);
               this.sound.playLand();
@@ -1089,6 +1115,49 @@ class MaimaiGame {
           this.ui.setRespawnFlash(false);
           this.isRespawning = false;
         }, 240);
+      }
+
+      const whiteBuddy = this.rainLand.whiteBuddy;
+      if (whiteBuddy) {
+        const distWhite = this.player.position.distanceTo(whiteBuddy.group.position);
+        const touchedWhite =
+          (rainCollisionRes && rainCollisionRes.touchedWhite) ||
+          distWhite <= whiteBuddy.radius + this.player.radius + 0.55;
+
+        if (
+          touchedWhite &&
+          !this.isTouchingWhite &&
+          !this.whiteTalk.active &&
+          !this.isRainExitAsking &&
+          !this.isRespawning &&
+          !this.isAreaTransitioning
+        ) {
+          this.isTouchingWhite = true;
+          this.whiteTalk.active = true;
+          this.whiteTalk.index = 0;
+          whiteBuddy.setTalking(true);
+          whiteBuddy.setExpression('happy', 6.0);
+          this.player.setExpression('happy', 1.4);
+          this.sound.playHeartGreet();
+          this.ui.showDialogue(
+            this.whiteTalk.lines[0],
+            0,
+            'white',
+            false,
+            'うん',
+            'またこんど',
+            true
+          );
+        } else if (this.isTouchingWhite && distWhite > whiteBuddy.radius + this.player.radius + 3.0) {
+          this.isTouchingWhite = false;
+          if (this.whiteTalk.active) {
+            this.whiteTalk.active = false;
+            this.whiteTalk.index = 0;
+            whiteBuddy.setTalking(false);
+            whiteBuddy.setExpression('normal');
+            this.ui.hideDialogue();
+          }
+        }
       }
 
       const inLight =

@@ -58,6 +58,7 @@ class RainLand {
     this._buildOverheadCloudLayer();
     this._buildExitLightPillar();
     this._buildScatteredLandmarks();
+    this._buildWhiteMaimai();
     this._buildCoins();
     this._buildWaterEffects();
     this._buildRainSystem();
@@ -907,6 +908,46 @@ class RainLand {
     this._addLanternPillar(-8.0, 0.0, 8.0, 2.6);
   }
 
+  _buildWhiteMaimai() {
+    const gazeboTopY = 2.2 - 0.35;
+    const anchorPos = new THREE.Vector3(-48, gazeboTopY + 0.6, -42);
+    this.whiteBuddy = new WhiteMaimaiBuddy(anchorPos, this.startPos);
+    this.scene.add(this.whiteBuddy.group);
+    this.scene.add(this.whiteBuddy.dropShadow);
+
+    this.whiteBuddyRefl = this.whiteBuddy.group.clone(true);
+    this.whiteBuddyRefl.renderOrder = -2;
+    this.whiteBuddyRefl.traverse((child) => {
+      if (child.isMesh && child.material) {
+        const mat = child.material.clone();
+        mat.transparent = true;
+        mat.opacity = child.material.side === THREE.BackSide ? 0.16 : 0.28;
+        mat.depthWrite = false;
+        mat.depthTest = true;
+        mat.side = THREE.BackSide;
+        mat.stencilWrite = true;
+        mat.stencilRef = 1;
+        mat.stencilFunc = THREE.EqualStencilFunc;
+        child.material = mat;
+        child.renderOrder = -2;
+      }
+    });
+    this.whiteBuddyReflPivot = this.whiteBuddyRefl.children[0] || null;
+    this.scene.add(this.whiteBuddyRefl);
+    this._syncWhiteBuddyReflection();
+  }
+
+  _syncWhiteBuddyReflection() {
+    if (!this.whiteBuddy || !this.whiteBuddyRefl) return;
+    const gp = this.whiteBuddy.group.position;
+    this.whiteBuddyRefl.position.set(gp.x, -gp.y, gp.z);
+    this.whiteBuddyRefl.rotation.copy(this.whiteBuddy.group.rotation);
+    this.whiteBuddyRefl.scale.set(1, -1, 1);
+    if (this.whiteBuddyReflPivot && this.whiteBuddy.bodyPivot) {
+      this.whiteBuddyReflPivot.scale.copy(this.whiteBuddy.bodyPivot.scale);
+    }
+  }
+
   _buildCoins() {
     const regularSpots = [
       { id: 'rain_coin_0', x: -48, y: 6.2, z: -42 },
@@ -1631,6 +1672,11 @@ class RainLand {
       }
     }
     this.rainGeo.attributes.position.needsUpdate = true;
+
+    if (this.whiteBuddy) {
+      this.whiteBuddy.update(this.time, dt, playerPos);
+      this._syncWhiteBuddyReflection();
+    }
 
     let gotSky = 0;
     gotSky += this._updateCoinList(

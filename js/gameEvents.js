@@ -281,6 +281,31 @@ Object.assign(MaimaiGame.prototype, {
 
   onDialogueTap() {
     if (!this.isPlaying || this.isPaused) return;
+    if (this.whiteTalk && this.whiteTalk.active) {
+      this.sound.playClick();
+      const nextIndex = this.whiteTalk.index + 1;
+      if (nextIndex < this.whiteTalk.lines.length) {
+        this.whiteTalk.index = nextIndex;
+        this.ui.showDialogue(
+          this.whiteTalk.lines[nextIndex],
+          0,
+          'white',
+          false,
+          'うん',
+          'またこんど',
+          true
+        );
+      } else {
+        this.whiteTalk.active = false;
+        this.whiteTalk.index = 0;
+        if (this.rainLand && this.rainLand.whiteBuddy) {
+          this.rainLand.whiteBuddy.setTalking(false);
+          this.rainLand.whiteBuddy.setExpression('normal');
+        }
+        this.ui.hideDialogue();
+      }
+      return;
+    }
     if (this.giantRaceResultTalk.active) {
       this.sound.playClick();
       const nextIndex = this.giantRaceResultTalk.index + 1;

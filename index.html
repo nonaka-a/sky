@@ -123,6 +123,28 @@
         </div>
       </div>
 
+      <!-- まほうのほうき：輪っか通過数・経過タイムHUD -->
+      <div id="broom-hud" class="broom-hud hidden">
+        <span class="broom-hud-label">BROOM</span>
+        <span id="broom-rings-value" class="broom-rings-pill">0 / 15</span>
+        <span class="broom-hud-sep"></span>
+        <span id="broom-timer-value" class="broom-hud-value">00:00.00</span>
+      </div>
+
+      <!-- まほうのほうき：中断ボタン -->
+      <button id="btn-broom-quit" class="btn-race-quit btn-broom-quit hidden" aria-label="れんしゅうをやめる">
+        <span>れんしゅうをやめる</span>
+      </button>
+
+      <!-- まほうのほうき：スピード（加速）ボタン -->
+      <button id="btn-broom-speed" class="btn-broom-speed hidden" aria-label="スピード加速">
+        <svg viewBox="0 0 36 36" width="34" height="34" fill="none">
+          <path d="M6 13h15M10 18h18M6 23h13" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+          <path d="M22 8l8 10-8 10" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="broom-speed-label">SPEED</span>
+      </button>
+
       <!-- とうめいかくれんぼ：残り時間・見つけた数・サングラスゲージHUD -->
       <div id="hideseek-hud" class="hideseek-hud hidden">
         <span class="hideseek-hud-label">かくれんぼ</span>
@@ -783,6 +805,24 @@
         </div>
       </div>
     </div>
+
+    <!-- まほうのほうき中断確認モーダル -->
+    <div id="broom-quit-modal" class="overlay-screen hidden">
+      <div class="modal-card">
+        <div class="card-inner-frame">
+          <h2 class="modal-title">れんしゅうをやめる</h2>
+          <p class="join-desc">ほうきのれんしゅうをやめて<br>もどりますか？</p>
+          <div class="join-actions">
+            <button id="btn-broom-quit-confirm" class="btn-primary">
+              <span>やめる</span>
+            </button>
+            <button id="btn-broom-quit-cancel" class="btn-primary btn-close">
+              <span>つづける</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
@@ -810,6 +850,7 @@
   <script src="js/mini_pinball.js"></script>
   <script src="js/mini_giantRace.js"></script>
   <script src="js/mini_hideSeek.js"></script>
+  <script src="js/mini_magicBroom.js"></script>
   <script src="js/controls.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/ui.js"></script>

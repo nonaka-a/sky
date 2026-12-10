@@ -1603,6 +1603,38 @@ class RainLand {
     return Math.hypot(dx, dz) <= this.exitTriggerRadius && playerPos.y >= -0.5 && playerPos.y <= 5.5;
   }
 
+  setMiniGameMode(active) {
+    const isHidden = !!active;
+
+    if (this.whiteBuddy) {
+      this.whiteBuddy.group.visible = !isHidden;
+      this.whiteBuddy.dropShadow.visible = !isHidden;
+      if (this.whiteBuddyRefl) this.whiteBuddyRefl.visible = !isHidden;
+    }
+    if (this.heartBuddy) {
+      this.heartBuddy.group.visible = !isHidden;
+      if (this.heartBuddyRefl) this.heartBuddyRefl.visible = !isHidden;
+    }
+    if (this.starBuddy) {
+      this.starBuddy.group.visible = !isHidden;
+      this.starBuddy.dropShadow.visible = !isHidden;
+      if (this.starBuddyRefl) this.starBuddyRefl.visible = !isHidden;
+    }
+
+    for (const c of this.skyCoins) {
+      if (!c.collected) {
+        c.mesh.visible = !isHidden;
+        if (c.reflMesh) c.reflMesh.visible = !isHidden;
+      }
+    }
+    for (const tc of this.transparentCoins) {
+      if (!this.collectedTransparentCoins.has(tc.id)) {
+        tc.group.visible = !isHidden;
+        if (tc.reflMesh) tc.reflMesh.visible = !isHidden;
+      }
+    }
+  }
+
   resetCoins() {
     this.collectedCoins.clear();
     this.collectedTransparentCoins.clear();

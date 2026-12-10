@@ -874,5 +874,114 @@ Object.assign(MaimaiGame.prototype, {
       this.ui.setRespawnFlash(false);
       this.isAreaTransitioning = false;
     }, 240);
+  },
+
+  _enterMiniMagicBroom() {
+    if (this.isAreaTransitioning || this.currentArea === 'mini_magicBroom') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.isWhiteMagicAsking = false;
+    this.isTouchingWhite = false;
+    this.whiteTalk.active = false;
+    this.rainStarTalk.active = false;
+    this.rainHeartTalk.active = false;
+    this.ui.hideDialogue();
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+
+    setTimeout(() => {
+      this.currentArea = 'mini_magicBroom';
+      this.controls.reset();
+      this.player.setScene(this.rainLand.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      this.rainLand.setMiniGameMode(true);
+      this.miniMagicBroom.startNewRun(this.player);
+      this._syncWingsButtonAndEquip();
+
+      this.ui.hideBroomUI();
+      this.ui.showDialogue(
+        '輪っかをじゅんばんにくぐってみるのじゃ。\nけっこうむずかしいぞ',
+        0,
+        'white',
+        false,
+        'うん',
+        'またこんど',
+        true
+      );
+
+      this.miniMagicBroom.updateCamera(this.camera, this.camLookTarget, this.player, this.controls, 1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 240);
+  },
+
+  quitMagicBroom() {
+    this.isPaused = false;
+    if (this.currentArea !== 'mini_magicBroom' || this.isAreaTransitioning) return;
+    this._returnToRainLandFromBroom(false);
+  },
+
+  _returnToRainLandFromBroom(cleared = false) {
+    if (this.isAreaTransitioning || this.currentArea !== 'mini_magicBroom') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.4;
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+
+    setTimeout(() => {
+      this.currentArea = 'rain_land';
+      this.controls.reset();
+      this.ui.hideBroomUI();
+      this.ui.hideDialogue();
+
+      this.miniMagicBroom.broomGroup.visible = false;
+      if (this.miniMagicBroom.broomReflGroup) {
+        this.miniMagicBroom.broomReflGroup.visible = false;
+      }
+      for (const r of this.miniMagicBroom.rings) {
+        r.group.visible = false;
+      }
+      this.rainLand.setMiniGameMode(false);
+
+      const gazeboTopY = 2.2 - 0.35;
+      const gazeboFrontPos = new THREE.Vector3(-48.0, gazeboTopY + this.player.radius, -37.5);
+      this.player.facingYaw = Math.PI;
+      this.player.resetTo(gazeboFrontPos);
+
+      this._syncWingsButtonAndEquip();
+      this.camYaw = 0;
+      this.camPitch = 0.28;
+      this.camLookTarget.set(gazeboFrontPos.x, gazeboFrontPos.y + 0.9, gazeboFrontPos.z);
+      this._updateCamera(1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+
+      if (cleared) {
+        this.whiteBroomClearTalk = true;
+        if (this.rainLand.whiteBuddy) {
+          this.rainLand.whiteBuddy.setTalking(true);
+          this.rainLand.whiteBuddy.setExpression('happy', 5.0);
+        }
+        this.ui.showDialogue(
+          'なかなか様になっておるぞ。',
+          0,
+          'white',
+          false,
+          'うん',
+          'またこんど',
+          true
+        );
+      }
+    }, 240);
   }
 });

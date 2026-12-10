@@ -84,6 +84,15 @@ class UIManager {
     this.btnRaceQuitConfirm = document.getElementById('btn-race-quit-confirm');
     this.btnRaceQuitCancel = document.getElementById('btn-race-quit-cancel');
 
+    this.broomHudEl = document.getElementById('broom-hud');
+    this.broomRingsValueEl = document.getElementById('broom-rings-value');
+    this.broomTimerValueEl = document.getElementById('broom-timer-value');
+    this.btnBroomQuit = document.getElementById('btn-broom-quit');
+    this.btnBroomSpeed = document.getElementById('btn-broom-speed');
+    this.broomQuitModal = document.getElementById('broom-quit-modal');
+    this.btnBroomQuitConfirm = document.getElementById('btn-broom-quit-confirm');
+    this.btnBroomQuitCancel = document.getElementById('btn-broom-quit-cancel');
+
     this.leftTouchZoneEl = document.getElementById('left-touch-zone');
     this.rightTouchZoneEl = document.getElementById('right-touch-zone');
     this.btnJumpEl = document.getElementById('btn-jump');
@@ -158,6 +167,55 @@ class UIManager {
     if (this.btnPinballRetry) stopProp(this.btnPinballRetry);
     if (this.btnHideSeekBack) stopProp(this.btnHideSeekBack);
     if (this.btnHideSeekRetry) stopProp(this.btnHideSeekRetry);
+    if (this.btnBroomQuit) {
+      stopProp(this.btnBroomQuit);
+      this.btnBroomQuit.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (!game.isPlaying || game.isPaused || game.currentArea !== 'mini_magicBroom' || game.isAreaTransitioning) return;
+        game.sound.playClick();
+        game.isPaused = true;
+        game.controls.reset();
+        if (this.broomQuitModal) this.broomQuitModal.classList.remove('hidden');
+      });
+    }
+    if (this.btnBroomQuitConfirm) {
+      this.btnBroomQuitConfirm.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        if (this.broomQuitModal) this.broomQuitModal.classList.add('hidden');
+        game.quitMagicBroom();
+      });
+    }
+    if (this.btnBroomQuitCancel) {
+      this.btnBroomQuitCancel.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        if (this.broomQuitModal) this.broomQuitModal.classList.add('hidden');
+        game.isPaused = false;
+      });
+    }
+
+    if (this.btnBroomSpeed) {
+      stopProp(this.btnBroomSpeed);
+      this.btnBroomSpeed.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          this.btnBroomSpeed.setPointerCapture(e.pointerId);
+        } catch (err) {}
+        this.btnBroomSpeed.classList.add('pressed');
+        game.controls.jumpRequested = true;
+        game.controls.jumpKeyHeld = true;
+      });
+      const releaseSpeed = (e) => {
+        this.btnBroomSpeed.classList.remove('pressed');
+        game.controls.jumpKeyHeld = false;
+        game.controls.jumpReleased = true;
+      };
+      this.btnBroomSpeed.addEventListener('pointerup', releaseSpeed);
+      this.btnBroomSpeed.addEventListener('pointercancel', releaseSpeed);
+    }
+
     if (this.btnHideSeekQuit) {
       stopProp(this.btnHideSeekQuit);
       this.btnHideSeekQuit.addEventListener('click', (e) => {
@@ -1258,6 +1316,31 @@ class UIManager {
     if (this.hideSeekMaimaiBubble) this.hideSeekMaimaiBubble.classList.add('hidden');
   }
 
+  updateBroomUI(passedRings, totalRings, elapsedTimeText, showSpeedBtn = true) {
+    if (this.broomHudEl) this.broomHudEl.classList.remove('hidden');
+    if (this.broomRingsValueEl) this.broomRingsValueEl.textContent = `${passedRings} / ${totalRings}`;
+    if (this.broomTimerValueEl) this.broomTimerValueEl.textContent = elapsedTimeText;
+    if (this.btnBroomQuit) this.btnBroomQuit.classList.remove('hidden');
+    if (this.btnBroomSpeed) this.btnBroomSpeed.classList.toggle('hidden', !showSpeedBtn);
+    if (this.btnJumpEl) this.btnJumpEl.classList.add('hidden');
+    if (this.btnWings) this.btnWings.classList.add('hidden');
+    if (this.btnSunglasses) this.btnSunglasses.classList.add('hidden');
+    if (this.btnChat) this.btnChat.classList.add('hidden');
+    if (this.btnChatClear) this.btnChatClear.classList.add('hidden');
+  }
+
+  hideBroomUI() {
+    if (this.broomHudEl) this.broomHudEl.classList.add('hidden');
+    if (this.btnBroomQuit) this.btnBroomQuit.classList.add('hidden');
+    if (this.btnBroomSpeed) {
+      this.btnBroomSpeed.classList.add('hidden');
+      this.btnBroomSpeed.classList.remove('pressed');
+    }
+    if (this.broomQuitModal) this.broomQuitModal.classList.add('hidden');
+    if (this.btnJumpEl) this.btnJumpEl.classList.remove('hidden');
+    if (this.btnChat) this.btnChat.classList.remove('hidden');
+  }
+
   updatePinballUI(scoreText, combo, mult, isNight, runState, chargeRatio, weather = null, weatherTimeLeft = 0) {
     if (this.pinballHudEl) {
       this.pinballHudEl.classList.remove('hidden');
@@ -1396,6 +1479,7 @@ class UIManager {
     this.hidePinballUI();
     this.hideRaceUI();
     this.hideHideSeekUI();
+    this.hideBroomUI();
     this.hud.classList.remove('hidden');
     this.hideDialogue();
 
@@ -1432,6 +1516,7 @@ class UIManager {
     this.hidePinballUI();
     this.hideRaceUI();
     this.hideHideSeekUI();
+    this.hideBroomUI();
     this.hud.classList.add('hidden');
     this.roomBadge.classList.add('hidden');
     this.btnWarpPartner.classList.add('hidden');
@@ -1472,6 +1557,11 @@ class UIManager {
 
   updateChatBubbles() {
     const game = this.game;
+    if (game.currentArea === 'mini_magicBroom') {
+      this.localBubble.classList.add('hidden');
+      this.remoteBubble.classList.add('hidden');
+      return;
+    }
     game.camera.updateMatrixWorld();
     this._updateSingleBubble(game.player, this.localBubble, this.localBubbleText);
     if (game.remotePlayer && game.remoteArea === game.currentArea) {

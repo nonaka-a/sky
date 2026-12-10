@@ -72,8 +72,9 @@ Object.assign(MaimaiGame.prototype, {
     const inPinball = this.currentArea === 'mini_pinball';
     const inRace = this.currentArea === 'mini_giantRace';
     const inHideSeek = this.currentArea === 'mini_hideSeek';
+    const inBroom = this.currentArea === 'mini_magicBroom';
 
-    const canUseWings = !!this.ownedItems.angel_wings && !inSlider && !inFly && !inPinball;
+    const canUseWings = !!this.ownedItems.angel_wings && !inSlider && !inFly && !inPinball && !inBroom;
     const equipped = inFly ? !!this.ownedItems.angel_wings : (canUseWings && this.wingsDesired);
 
     const canUseSunglasses =
@@ -82,7 +83,8 @@ Object.assign(MaimaiGame.prototype, {
       !inFly &&
       !inPinball &&
       !inRace &&
-      !inHideSeek;
+      !inHideSeek &&
+      !inBroom;
     const sunglassesEquipped = inHideSeek
       ? !!(this.miniHideSeek && this.miniHideSeek.runState === 'playing' && this.miniHideSeek.sunglassesOn)
       : (canUseSunglasses && this.sunglassesDesired);
@@ -281,6 +283,29 @@ Object.assign(MaimaiGame.prototype, {
 
   onDialogueTap() {
     if (!this.isPlaying || this.isPaused) return;
+    if (this.isWhiteBroomTransitionReady) {
+      this.isWhiteBroomTransitionReady = false;
+      this.sound.playClick();
+      this.ui.hideDialogue();
+      this._enterMiniMagicBroom();
+      return;
+    }
+    if (this.currentArea === 'mini_magicBroom' && this.miniMagicBroom && this.miniMagicBroom.runState === 'intro') {
+      this.sound.playClick();
+      this.ui.hideDialogue();
+      this.miniMagicBroom.dismissIntro();
+      return;
+    }
+    if (this.whiteBroomClearTalk) {
+      this.whiteBroomClearTalk = false;
+      this.sound.playClick();
+      if (this.rainLand && this.rainLand.whiteBuddy) {
+        this.rainLand.whiteBuddy.setTalking(false);
+        this.rainLand.whiteBuddy.setExpression('normal');
+      }
+      this.ui.hideDialogue();
+      return;
+    }
     if (this.whiteTalk && this.whiteTalk.active) {
       this.sound.playClick();
       const nextIndex = this.whiteTalk.index + 1;
@@ -450,20 +475,25 @@ Object.assign(MaimaiGame.prototype, {
   acceptWhiteBroom() {
     if (!this.isWhiteMagicAsking) return;
     this.isWhiteMagicAsking = false;
+    this.isWhiteBroomTransitionReady = true;
     if (this.rainLand && this.rainLand.whiteBuddy) {
-      this.rainLand.whiteBuddy.setTalking(false);
-      this.rainLand.whiteBuddy.setExpression('happy', 2.5);
+      this.rainLand.whiteBuddy.setTalking(true);
+      this.rainLand.whiteBuddy.setExpression('happy', 5.0);
     }
     this.ui.showDialogue(
-      'そうかそうか！\nそれじゃあ、またあとで教えるかのぉ',
-      3.5,
+      'じゃあ、ちょっとれんしゅうしてみようかのぉ',
+      0,
       'white',
-      false
+      false,
+      'うん',
+      'またこんど',
+      true
     );
   },
 
   declineWhiteBroom() {
     this.isWhiteMagicAsking = false;
+    this.isWhiteBroomTransitionReady = false;
     if (this.rainLand && this.rainLand.whiteBuddy) {
       this.rainLand.whiteBuddy.setTalking(false);
       this.rainLand.whiteBuddy.setExpression('normal');

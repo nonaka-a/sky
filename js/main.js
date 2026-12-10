@@ -14,7 +14,7 @@ class MaimaiGame {
     this.isAtShopCounter = false;
     this.isShopAsking = false;
 
-    // エリア管理（'sky' | 'castle' | 'giant_island' | 'rain_land' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball' | 'mini_giantRace' | 'mini_hideSeek'）
+    // エリア管理（'sky' | 'castle' | 'giant_island' | 'rain_land' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball' | 'mini_giantRace' | 'mini_hideSeek' | 'mini_magicBroom'）
     this.currentArea = 'sky';
     this.remoteArea = 'sky';
     this.isAreaTransitioning = false;
@@ -68,6 +68,8 @@ class MaimaiGame {
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
     this.isWhiteMagicAsking = false;
+    this.isWhiteBroomTransitionReady = false;
+    this.whiteBroomClearTalk = false;
     this.pinkDialogueIndex = 0;
     this.whiteTalk = {
       active: false,
@@ -154,6 +156,7 @@ class MaimaiGame {
     this.miniPinball = new MiniPinball();
     this.miniGiantRace = new MiniGiantRace();
     this.miniHideSeek = new MiniHideSeek();
+    this.miniMagicBroom = new MiniMagicBroom(this.rainLand);
     this.player = new Player(this.scene, { colorTheme: 'red' });
     this.controls = new ControlsManager();
     this.physics = new PhysicsSystem();
@@ -194,7 +197,7 @@ class MaimaiGame {
   _getActiveScene() {
     if (this.currentArea === 'castle') return this.castleInterior.scene;
     if (this.currentArea === 'giant_island') return this.giantIsland.scene;
-    if (this.currentArea === 'rain_land') return this.rainLand.scene;
+    if (this.currentArea === 'rain_land' || this.currentArea === 'mini_magicBroom') return this.rainLand.scene;
     if (this.currentArea === 'mini_skySlider') return this.miniSkySlider.scene;
     if (this.currentArea === 'mini_flyContest') return this.miniFlyContest.scene;
     if (this.currentArea === 'mini_pinball') return this.miniPinball.scene;
@@ -263,6 +266,8 @@ class MaimaiGame {
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
     this.isWhiteMagicAsking = false;
+    this.isWhiteBroomTransitionReady = false;
+    this.whiteBroomClearTalk = false;
     this.pinkDialogueIndex = 0;
     this.whiteTalk.active = false;
     this.whiteTalk.index = 0;
@@ -272,6 +277,16 @@ class MaimaiGame {
     this.rainHeartTalk.index = 0;
     if (this.rainLand) {
       this.rainLand.resetBuddies();
+      this.rainLand.setMiniGameMode(false);
+    }
+    if (this.miniMagicBroom) {
+      this.miniMagicBroom.broomGroup.visible = false;
+      if (this.miniMagicBroom.broomReflGroup) {
+        this.miniMagicBroom.broomReflGroup.visible = false;
+      }
+      for (const r of this.miniMagicBroom.rings) {
+        r.group.visible = false;
+      }
     }
 
     const isYellow = mode === 'guest';
@@ -347,6 +362,8 @@ class MaimaiGame {
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
     this.isWhiteMagicAsking = false;
+    this.isWhiteBroomTransitionReady = false;
+    this.whiteBroomClearTalk = false;
     this.pinkDialogueIndex = 0;
     this.whiteTalk.active = false;
     this.whiteTalk.index = 0;
@@ -356,6 +373,16 @@ class MaimaiGame {
     this.rainHeartTalk.index = 0;
     if (this.rainLand) {
       this.rainLand.resetBuddies();
+      this.rainLand.setMiniGameMode(false);
+    }
+    if (this.miniMagicBroom) {
+      this.miniMagicBroom.broomGroup.visible = false;
+      if (this.miniMagicBroom.broomReflGroup) {
+        this.miniMagicBroom.broomReflGroup.visible = false;
+      }
+      for (const r of this.miniMagicBroom.rings) {
+        r.group.visible = false;
+      }
     }
     this.isAtShopCounter = false;
     this.wingsDesired = false;
@@ -394,7 +421,7 @@ class MaimaiGame {
     if (this.currentArea === 'giant_island') {
       return this.giantIsland.getShadowGroundInfo(px, py, pz);
     }
-    if (this.currentArea === 'rain_land') {
+    if (this.currentArea === 'rain_land' || this.currentArea === 'mini_magicBroom') {
       return this.rainLand.getShadowGroundInfo(px, py, pz);
     }
     if (this.currentArea === 'mini_skySlider') {
@@ -462,7 +489,7 @@ class MaimaiGame {
           this.player.dropShadow.visible = false;
           if (this.remotePlayer) this.remotePlayer.dropShadow.visible = false;
         }
-      } else if (this.currentArea === 'rain_land') {
+      } else if (this.currentArea === 'rain_land' || this.currentArea === 'mini_magicBroom') {
         this.rainLand.syncReflections(this.player, this.remotePlayer, partnerHere);
       }
       this.ui.updateChatBubbles();
@@ -496,11 +523,14 @@ class MaimaiGame {
         this.isRainCloudAsking ||
         this.isRainExitAsking ||
         this.isWhiteMagicAsking ||
+        this.isWhiteBroomTransitionReady ||
+        this.whiteBroomClearTalk ||
         this.isGiantRedAsking ||
         this.giantRaceResultTalk.active ||
         this.whiteTalk.active ||
         this.rainStarTalk.active ||
-        this.rainHeartTalk.active
+        this.rainHeartTalk.active ||
+        (this.currentArea === 'mini_magicBroom' && this.miniMagicBroom && this.miniMagicBroom.runState === 'intro')
     );
     this.physics.updateCooldowns(dt);
     if (this.areaPortalCooldown > 0) this.areaPortalCooldown -= dt;
@@ -524,6 +554,35 @@ class MaimaiGame {
       this.remoteArea === 'giant_island'
     ) {
       this.giantIsland.update(dt, this.remotePlayer.position, false, null, this.sound, false);
+    }
+
+    // ミニゲーム「まほうのほうき」専用更新ループ
+    if (this.currentArea === 'mini_magicBroom') {
+      if (this.remotePlayer) {
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      this.rainLand.update(dt, this.player.position, null, false, false, this.player.radius);
+
+      const res = this.miniMagicBroom.update(dt, this.player, this.controls, this.sound);
+      if (res.runState === 'intro') {
+        this.ui.hideBroomUI();
+      } else {
+        const timeStr = this.miniSkySlider.formatTime(res.elapsedTime);
+        this.ui.updateBroomUI(res.currentRings, res.totalRings, timeStr, res.runState === 'flying');
+      }
+
+      this.miniMagicBroom.updateCamera(this.camera, this.camLookTarget, this.player, this.controls, dt);
+      this.rainLand.syncReflections(this.player, null, false);
+
+      if (res.justFinished) {
+        this._returnToRainLandFromBroom(true);
+      }
+
+      this._syncNetwork(dt);
+      this.ui.updateChatBubbles();
+      return;
     }
 
     // ミニゲーム「スカイスライダー」専用更新ループ
@@ -913,7 +972,7 @@ class MaimaiGame {
     const isTalkLocked =
       (this.currentArea === 'giant_island' && this.giantRaceResultTalk.active) ||
       (this.currentArea === 'rain_land' &&
-        (this.whiteTalk.active || this.rainStarTalk.active || this.rainHeartTalk.active));
+        (this.whiteTalk.active || this.rainStarTalk.active || this.rainHeartTalk.active || this.whiteBroomClearTalk));
     const rawMove = this.controls.getMoveVector();
     const move = isTalkLocked ? { x: 0, y: 0 } : rawMove;
     const inputMag = isTalkLocked ? 0 : Math.min(1, Math.hypot(move.x, move.y));
@@ -1159,6 +1218,8 @@ class MaimaiGame {
         this.rainStarTalk.active ||
         this.rainHeartTalk.active ||
         this.isWhiteMagicAsking ||
+        this.isWhiteBroomTransitionReady ||
+        this.whiteBroomClearTalk ||
         this.isRainExitAsking ||
         this.isRespawning ||
         this.isAreaTransitioning;
@@ -1283,7 +1344,7 @@ class MaimaiGame {
         this.rainLand.isPlayerInExitLight(this.player.position);
 
       if (inLight) {
-        if (!this.isTouchingRainExit && !this.whiteTalk.active && !this.rainStarTalk.active && !this.rainHeartTalk.active) {
+        if (!this.isTouchingRainExit && !this.whiteTalk.active && !this.rainStarTalk.active && !this.rainHeartTalk.active && !this.whiteBroomClearTalk) {
           this.isTouchingRainExit = true;
           this.isRainExitAsking = true;
           this.sound.playClick();

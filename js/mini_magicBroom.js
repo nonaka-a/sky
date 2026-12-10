@@ -8,10 +8,13 @@ class MiniMagicBroom {
     this.runState = 'idle';
     this.elapsedTime = 0;
     this.introDismissed = false;
+    this.finishTimer = 0;
+    this.finishRing = null;
 
     // 飛行制御パラメータ
     this.forwardSpeed = 0;
     this.maxSpeed = 26.0;
+    this.maxAltitude = 60.0;
     this.accel = 18.0;
     this.brake = 14.0;
     this.turnYaw = 0;
@@ -242,6 +245,8 @@ class MiniMagicBroom {
     this.elapsedTime = 0;
     this.runState = 'intro';
     this.introDismissed = false;
+    this.finishTimer = 0;
+    this.finishRing = null;
     this.currentRingIndex = 0;
 
     this.forwardSpeed = 0;
@@ -328,7 +333,7 @@ class MiniMagicBroom {
 
   _spawnGreenTrail(playerPos, dt, speedRatio) {
     this.particleTimer -= dt;
-      if (speedRatio > 0.04 && this.particleTimer <= 0) {
+    if (speedRatio > 0.04 && this.particleTimer <= 0) {
       this.particleTimer = THREE.MathUtils.lerp(0.06, 0.02, speedRatio);
 
       const starGeo = Player._getSharedStarGeo ? Player._getSharedStarGeo() : new THREE.OctahedronGeometry(0.16, 0);
@@ -373,21 +378,24 @@ class MiniMagicBroom {
       });
     }
 
+  }
+
+  _updateParticles(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.age += dt;
-      const t = p.age / p.life;
-      if (t >= 1) {
-        this.scene.remove(p.mesh);
-        p.mat.dispose();
+      const particle = this.particles[i];
+      particle.age += dt;
+      const progress = particle.age / particle.life;
+      if (progress >= 1) {
+        this.scene.remove(particle.mesh);
+        particle.mat.dispose();
         this.particles.splice(i, 1);
       } else {
-        p.mesh.position.addScaledVector(p.vel, dt);
-        p.mesh.rotation.x += p.rotVel * dt;
-        p.mesh.rotation.y += p.rotVel * dt;
-        const sc = p.startScale * (1 - t * 0.65);
-        p.mesh.scale.setScalar(Math.max(0.01, sc));
-        p.mat.opacity = 0.92 * (1 - t);
+        particle.mesh.position.addScaledVector(particle.vel, dt);
+        particle.mesh.rotation.x += particle.rotVel * dt;
+        particle.mesh.rotation.y += particle.rotVel * dt;
+        const scale = particle.startScale * (1 - progress * 0.65);
+        particle.mesh.scale.setScalar(Math.max(0.01, scale));
+        particle.mat.opacity = 0.92 * (1 - progress);
       }
     }
   }
@@ -427,16 +435,30 @@ class MiniMagicBroom {
 
     if (this.runState === 'flying') {
       this.elapsedTime += dt;
+    } else if (this.runState === 'goal_talk') {
+      this.elapsedTime += dt;
+      this.finishTimer = Math.max(0, this.finishTimer - dt);
     }
 
     let justPassedRing = false;
     let justFinished = false;
+    let finishReady = false;
 
     // 現在の目標輪っかのパルスアニメーション
     if (this.currentRingIndex < this.rings.length) {
       const curRing = this.rings[this.currentRingIndex];
       const pulse = 1.0 + Math.sin(this.time * 5.5) * 0.05;
       curRing.group.scale.setScalar(pulse);
+    }
+
+    if (this.runState === 'goal_talk' && this.finishRing) {
+      const progress = THREE.MathUtils.clamp(1 - this.finishTimer / 2.0, 0, 1);
+      const fade = 1 - progress;
+      this.finishRing.group.visible = progress < 1;
+      this.finishRing.group.scale.setScalar(1 + progress * 0.9);
+      this.finishRing.torusMat.opacity = 0.95 * fade;
+      this.finishRing.innerMat.opacity = 0.75 * fade;
+      this.finishRing.discMat.opacity = 0.22 * fade;
     }
 
     if (this.runState === 'flying') {
@@ -483,6 +505,13 @@ class MiniMagicBroom {
       // 3. 地形・水面・外周との当たり判定
       // 水面（y = 0.4）で跳ね返り、水しぶきを発生
       const waterMinY = 0.48;
+      if (player.position.y >= this.maxAltitude) {
+        player.position.y = this.maxAltitude;
+        if (player.velocity.y > 0) {
+          player.velocity.y = 0;
+          this.verticalVelocity = 0;
+        }
+      }
       if (player.position.y <= waterMinY) {
         player.position.y = waterMinY;
         if (player.velocity.y < 0) {
@@ -532,6 +561,8 @@ class MiniMagicBroom {
 
           if (this.currentRingIndex >= this.totalRings) {
             this.runState = 'goal_talk';
+            this.finishTimer = 2.0;
+            this.finishRing = targetRing;
             justFinished = true;
             if (sound) sound.playRaceFinish(1);
           } else {
@@ -540,11 +571,16 @@ class MiniMagicBroom {
         }
       }
 
-      // 5. 緑の星屑トレイル発生
-      const speedRatio = this.forwardSpeed / this.maxSpeed;
-      this._spawnGreenTrail(player.position, dt, speedRatio);
     } else if (this.runState === 'goal_talk' || this.runState === 'intro') {
       player.velocity.set(0, 0, 0);
+    }
+
+    const speedRatio = this.runState === 'flying' ? this.forwardSpeed / this.maxSpeed : 0;
+    this._spawnGreenTrail(player.position, dt, speedRatio);
+    this._updateParticles(dt);
+
+    if (this.runState === 'goal_talk' && this.finishTimer <= 0) {
+      finishReady = true;
     }
 
     // ほうきメッシュの位置・向きの同期
@@ -577,7 +613,8 @@ class MiniMagicBroom {
       totalRings: this.totalRings,
       elapsedTime: this.elapsedTime,
       justPassedRing,
-      justFinished
+      justFinished,
+      finishReady
     };
   }
 

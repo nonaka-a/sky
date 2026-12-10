@@ -576,7 +576,7 @@ class MaimaiGame {
       this.miniMagicBroom.updateCamera(this.camera, this.camLookTarget, this.player, this.controls, dt);
       this.rainLand.syncReflections(this.player, null, false);
 
-      if (res.justFinished) {
+      if (res.finishReady) {
         this._returnToRainLandFromBroom(true);
       }
 

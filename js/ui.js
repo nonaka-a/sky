@@ -76,6 +76,7 @@ class UIManager {
 
     this.raceHudEl = document.getElementById('race-hud');
     this.raceRankValueEl = document.getElementById('race-rank-value');
+    this.raceRankTotalEl = document.getElementById('race-rank-total');
     this.raceCenterBannerEl = document.getElementById('race-center-banner');
     this.raceCenterMainEl = document.getElementById('race-center-main');
     this.raceCenterSubEl = document.getElementById('race-center-sub');
@@ -92,6 +93,26 @@ class UIManager {
     this.broomQuitModal = document.getElementById('broom-quit-modal');
     this.btnBroomQuitConfirm = document.getElementById('btn-broom-quit-confirm');
     this.btnBroomQuitCancel = document.getElementById('btn-broom-quit-cancel');
+
+    this.grandPrixIntroEl = document.getElementById('grandprix-intro');
+    this.gpLeaderboardListEl = document.getElementById('gp-leaderboard-list');
+    this.btnGrandPrixStart = document.getElementById('btn-grandprix-start');
+    this.btnGrandPrixIntroBack = document.getElementById('btn-grandprix-intro-back');
+    this.grandPrixHudEl = document.getElementById('grandprix-hud');
+    this.grandPrixTimerValueEl = document.getElementById('grandprix-timer-value');
+    this.btnGrandPrixQuit = document.getElementById('btn-grandprix-quit');
+    this.grandPrixQuitModal = document.getElementById('grandprix-quit-modal');
+    this.btnGrandPrixQuitConfirm = document.getElementById('btn-grandprix-quit-confirm');
+    this.btnGrandPrixQuitCancel = document.getElementById('btn-grandprix-quit-cancel');
+    this.grandPrixResultEl = document.getElementById('grandprix-result');
+    this.grandPrixResultBadgeEl = document.getElementById('grandprix-result-badge');
+    this.grandPrixResultRankEl = document.getElementById('grandprix-result-rank');
+    this.grandPrixResultTimeEl = document.getElementById('grandprix-result-time');
+    this.grandPrixResultBestEl = document.getElementById('grandprix-result-best');
+    this.grandPrixResultListEl = document.getElementById('gp-result-list');
+    this.btnGrandPrixBack = document.getElementById('btn-grandprix-back');
+    this.btnGrandPrixRetry = document.getElementById('btn-grandprix-retry');
+    this._lastGpResultKey = '';
 
     this.leftTouchZoneEl = document.getElementById('left-touch-zone');
     this.rightTouchZoneEl = document.getElementById('right-touch-zone');
@@ -214,6 +235,68 @@ class UIManager {
       };
       this.btnBroomSpeed.addEventListener('pointerup', releaseSpeed);
       this.btnBroomSpeed.addEventListener('pointercancel', releaseSpeed);
+    }
+
+    if (this.btnGrandPrixQuit) {
+      stopProp(this.btnGrandPrixQuit);
+      this.btnGrandPrixQuit.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (!game.isPlaying || game.isPaused || game.currentArea !== 'mini_magicalGrandPrix' || game.isAreaTransitioning) return;
+        if (!game.miniMagicalGrandPrix || game.miniMagicalGrandPrix.runState !== 'racing') return;
+        game.sound.playClick();
+        game.isPaused = true;
+        game.controls.reset();
+        if (this.grandPrixQuitModal) this.grandPrixQuitModal.classList.remove('hidden');
+      });
+    }
+    if (this.btnGrandPrixQuitConfirm) {
+      this.btnGrandPrixQuitConfirm.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        if (this.grandPrixQuitModal) this.grandPrixQuitModal.classList.add('hidden');
+        game.quitMagicalGrandPrix();
+      });
+    }
+    if (this.btnGrandPrixQuitCancel) {
+      this.btnGrandPrixQuitCancel.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        if (this.grandPrixQuitModal) this.grandPrixQuitModal.classList.add('hidden');
+        game.isPaused = false;
+      });
+    }
+    if (this.btnGrandPrixStart) {
+      stopProp(this.btnGrandPrixStart);
+      this.btnGrandPrixStart.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.startMagicalGrandPrixRace();
+      });
+    }
+    if (this.btnGrandPrixIntroBack) {
+      stopProp(this.btnGrandPrixIntroBack);
+      this.btnGrandPrixIntroBack.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        this.hideGrandPrixIntro();
+        game.returnToCastleFromGrandPrix();
+      });
+    }
+    if (this.btnGrandPrixBack) {
+      stopProp(this.btnGrandPrixBack);
+      this.btnGrandPrixBack.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.returnToCastleFromGrandPrix();
+      });
+    }
+    if (this.btnGrandPrixRetry) {
+      stopProp(this.btnGrandPrixRetry);
+      this.btnGrandPrixRetry.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        game.sound.playClick();
+        game.retryMagicalGrandPrix();
+      });
     }
 
     if (this.btnHideSeekQuit) {
@@ -670,6 +753,12 @@ class UIManager {
         name: 'とうめいかくれんぼ',
         hasRecord: () => !!(game.miniHideSeek && game.miniHideSeek.bestCounts.length > 0),
         clear: () => game.miniHideSeek && game.miniHideSeek.clearBestCounts()
+      },
+      {
+        id: 'grandPrix',
+        name: 'マジカルフライグランプリ',
+        hasRecord: () => !!(game.miniMagicalGrandPrix && game.miniMagicalGrandPrix.hasRecord()),
+        clear: () => game.miniMagicalGrandPrix && game.miniMagicalGrandPrix.clearRecord()
       }
     ];
 
@@ -1180,14 +1269,194 @@ class UIManager {
     this.flyResultBadgeEl.classList.add('hidden');
   }
 
-  updateRaceHud(rank) {
+  updateRaceHud(rank, total = 6) {
     if (!this.raceHudEl || !this.raceRankValueEl) return;
     this.raceHudEl.classList.remove('hidden');
     this.raceRankValueEl.textContent = `${rank}位`;
+    if (this.raceRankTotalEl) {
+      this.raceRankTotalEl.textContent = `/ ${total}位`;
+    }
     this.raceRankValueEl.classList.remove('rank-1', 'rank-2', 'rank-3');
     if (rank === 1) this.raceRankValueEl.classList.add('rank-1');
     else if (rank === 2) this.raceRankValueEl.classList.add('rank-2');
     else if (rank === 3) this.raceRankValueEl.classList.add('rank-3');
+  }
+
+  updateGrandPrixUI(passedRings, totalRings, elapsedTimeText, rank, showSpeedBtn = true, showQuitBtn = true) {
+    if (this.grandPrixHudEl) this.grandPrixHudEl.classList.remove('hidden');
+    if (this.grandPrixTimerValueEl) this.grandPrixTimerValueEl.textContent = elapsedTimeText;
+    if (this.btnGrandPrixQuit) this.btnGrandPrixQuit.classList.toggle('hidden', !showQuitBtn);
+    if (this.btnBroomSpeed) this.btnBroomSpeed.classList.toggle('hidden', !showSpeedBtn);
+    if (this.btnJumpEl) this.btnJumpEl.classList.add('hidden');
+    if (this.btnWings) this.btnWings.classList.add('hidden');
+    if (this.btnSunglasses) this.btnSunglasses.classList.add('hidden');
+    if (this.btnChat) this.btnChat.classList.add('hidden');
+    if (this.btnChatClear) this.btnChatClear.classList.add('hidden');
+    this.updateRaceHud(rank, 8);
+  }
+
+  _getGrandPrixRacerSvg(id) {
+    switch (id) {
+      case 'white':
+        return '<svg viewBox="0 0 48 48"><circle cx="24" cy="31" r="13.5" fill="#ffffff" stroke="#1d222b" stroke-width="2.6"/><path d="M12.5 34A13.5 13.5 0 0 0 35.5 34A14 14 0 0 1 12.5 34Z" fill="#dcdfe8"/><path d="M14.5 28.5Q17.5 24.8 21 27.5Q17.8 27.2 14.5 28.5Z" fill="#6b728e" stroke="#1d222b" stroke-width="1.6" stroke-linejoin="round"/><path d="M33.5 28.5Q30.5 24.8 27 27.5Q30.2 27.2 33.5 28.5Z" fill="#6b728e" stroke="#1d222b" stroke-width="1.6" stroke-linejoin="round"/><path d="M24 32.5C21.5 30.5 17 31.8 15 35.2C13.5 37.6 11.2 37.2 10.5 35.4C10.5 38.6 13.5 41.2 17.5 40.6C20.5 40.2 22.5 37.5 24 37.5C25.5 37.5 27.5 40.2 30.5 40.6C34.5 41.2 37.5 38.6 37.5 35.4C36.8 37.2 34.5 37.6 33 35.2C31 31.8 26.5 30.5 24 32.5Z" fill="#6b728e" stroke="#1d222b" stroke-width="2.2" stroke-linejoin="round"/><ellipse cx="24" cy="21" rx="19" ry="4.5" fill="#359c5b" stroke="#1d222b" stroke-width="2.4"/><path d="M14.5 20L21 5.5L24.5 6.8L33.5 20Z" fill="#359c5b" stroke="#1d222b" stroke-width="2.4" stroke-linejoin="round"/><path d="M15.8 17.5Q24 19.6 32.2 17.5L33.5 20Q24 21.8 14.5 20Z" fill="#246e3f"/><polygon points="15.5,3 17,6.2 20.5,6.6 17.8,8.8 18.6,12.2 15.5,10.3 12.4,12.2 13.2,8.8 10.5,6.6 14,6.2" fill="#ffcf40" stroke="#1d222b" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      case 'star':
+        return '<svg viewBox="0 0 48 48"><path d="M24 4L29.6 15.8L42.6 17.5L33 26.5L35.5 39.4L24 33L12.5 39.4L15 26.5L5.4 17.5L18.4 15.8Z" fill="#ffd43b" stroke="#5c3306" stroke-width="3" stroke-linejoin="round"/><circle cx="20.5" cy="22" r="2.2" fill="#3b1e04"/><circle cx="29.5" cy="22" r="2.2" fill="#3b1e04"/><path d="M21.5 26.5Q25 30.5 28.5 26.5" fill="none" stroke="#3b1e04" stroke-width="2" stroke-linecap="round"/></svg>';
+      case 'angel':
+        return '<svg viewBox="0 0 48 48"><ellipse cx="24" cy="7" rx="10" ry="3.2" fill="none" stroke="#ffd633" stroke-width="3"/><circle cx="24" cy="26" r="15" fill="#ffd04d" stroke="#465275" stroke-width="2.5"/><ellipse cx="24" cy="28" rx="11.5" ry="10.5" fill="#ffe6d2"/><path d="M10 23Q17 16 24 21Q31 16 38 23Q35 12 24 12Q13 12 10 23Z" fill="#ffd04d"/><circle cx="20.5" cy="27" r="2.1" fill="#3b2420"/><circle cx="29.5" cy="27" r="2.1" fill="#3b2420"/><path d="M22 31.5Q25 34.5 28 31.5" fill="none" stroke="#9e504b" stroke-width="2" stroke-linecap="round"/></svg>';
+      case 'heart':
+        return '<svg viewBox="0 0 48 44"><path d="M24 38C10 28.5 4 21 4 13.5C4 7.5 8.8 3.5 14.2 3.5C18.2 3.5 21.8 5.8 24 9.5C26.2 5.8 29.8 3.5 33.8 3.5C39.2 3.5 44 7.5 44 13.5C44 21 38 28.5 24 38Z" fill="#f4538a" stroke="#450b20" stroke-width="3" stroke-linejoin="round"/><circle cx="19" cy="18" r="2.3" fill="#3b0c1b"/><circle cx="31" cy="18" r="2.3" fill="#3b0c1b"/><path d="M20 23.5Q25 25 30 23.5Q28.5 29.5 25 29.5Q21.5 29.5 20 23.5Z" fill="#d93829" stroke="#3b0c1b" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      case 'purple':
+        return '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" fill="#9954ff" stroke="#290c42" stroke-width="3"/><circle cx="19.5" cy="21.5" r="2.6" fill="#25073d"/><circle cx="30.5" cy="21.5" r="2.6" fill="#25073d"/><path d="M19.5 26.5Q25 28 30.5 26.5Q28.8 33 25 33Q21.2 33 19.5 26.5Z" fill="#47126b" stroke="#25073d" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      case 'pink':
+        return '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" fill="#ff82b8" stroke="#470f28" stroke-width="3"/><circle cx="19.5" cy="21.5" r="2.6" fill="#3d0c22"/><circle cx="30.5" cy="21.5" r="2.6" fill="#3d0c22"/><path d="M19.5 26.5Q25 28 30.5 26.5Q28.8 33 25 33Q21.2 33 19.5 26.5Z" fill="#8c1d4c" stroke="#3d0c22" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      case 'spike':
+        return '<svg viewBox="0 0 48 48"><polygon points="24,2 27.5,9.5 34.5,4.5 34,12.5 42.5,11.5 38,18.5 46,22 39,26.5 45,33 36.5,33.5 39,41.5 31,38 29,46 24,39.5 19,46 17,38 9,41.5 11.5,33.5 3,33 9,26.5 2,22 10,18.5 5.5,11.5 14,12.5 13.5,4.5 20.5,9.5" fill="#121218"/><circle cx="18" cy="24" r="4.5" fill="#ffffff"/><circle cx="30" cy="24" r="4.5" fill="#ffffff"/><circle cx="18.6" cy="24.2" r="2.3" fill="#0a0a0e"/><circle cx="29.4" cy="24.2" r="2.3" fill="#0a0a0e"/><path d="M12.5 18.5L22.5 22.2L22 19L13 16Z" fill="#0a0a0e"/><path d="M35.5 18.5L25.5 22.2L26 19L35 16Z" fill="#0a0a0e"/></svg>';
+      default:
+        return '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" fill="#f23b3b" stroke="#3b0d0c" stroke-width="3"/><circle cx="19.2" cy="21" r="2.6" fill="#330808"/><circle cx="30.8" cy="21" r="2.6" fill="#330808"/><path d="M19 26Q25 27.8 31 26Q29.2 33 25 33Q20.8 33 19 26Z" fill="#4a0b0b" stroke="#330808" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    }
+  }
+
+  updateGrandPrixResultStandings(standings = []) {
+    if (!this.grandPrixResultListEl || !Array.isArray(standings)) return;
+    const gp = this.game.miniMagicalGrandPrix;
+    const key = standings
+      .map((s) => `${s.rank}:${s.id}:${s.finished ? (gp ? gp.formatTime(s.finishTime) : s.finishTime) : 'run'}`)
+      .join('|');
+    if (this._lastGpResultKey === key) return;
+    this._lastGpResultKey = key;
+
+    this.grandPrixResultListEl.innerHTML = '';
+    for (const s of standings) {
+      const row = document.createElement('div');
+      row.className = 'gp-res-row';
+      if (s.rank <= 3) row.classList.add(`rank-${s.rank}`);
+      if (s.isPlayer) row.classList.add('is-you');
+
+      const rankEl = document.createElement('span');
+      rankEl.className = 'gp-res-rank';
+      rankEl.textContent = `${s.rank}位`;
+
+      const faceEl = document.createElement('span');
+      faceEl.className = 'gp-res-face';
+      faceEl.innerHTML = this._getGrandPrixRacerSvg(s.id);
+
+      const nameWrap = document.createElement('span');
+      nameWrap.className = 'gp-res-name-wrap';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'gp-res-name';
+      nameEl.textContent = s.name;
+      nameWrap.appendChild(nameEl);
+
+      if (s.isPlayer) {
+        const youEl = document.createElement('span');
+        youEl.className = 'gp-res-you';
+        youEl.textContent = 'YOU';
+        nameWrap.appendChild(youEl);
+      }
+
+      const timeEl = document.createElement('span');
+      timeEl.className = 'gp-res-time';
+      if (s.finished && gp) {
+        timeEl.textContent = gp.formatTime(s.finishTime);
+      } else {
+        timeEl.textContent = 'そうこう中';
+        timeEl.classList.add('running');
+      }
+
+      row.appendChild(rankEl);
+      row.appendChild(faceEl);
+      row.appendChild(nameWrap);
+      row.appendChild(timeEl);
+      this.grandPrixResultListEl.appendChild(row);
+    }
+  }
+
+  showGrandPrixResult(rank, timeText, bestRank, bestTimeText, isNewRecord, standings = []) {
+    if (this.btnGrandPrixQuit) this.btnGrandPrixQuit.classList.add('hidden');
+    if (this.grandPrixQuitModal) this.grandPrixQuitModal.classList.add('hidden');
+    if (this.btnBroomSpeed) {
+      this.btnBroomSpeed.classList.add('hidden');
+      this.btnBroomSpeed.classList.remove('pressed');
+    }
+    if (this.grandPrixResultEl) this.grandPrixResultEl.classList.remove('hidden');
+    if (this.grandPrixResultRankEl) {
+      this.grandPrixResultRankEl.textContent = `${rank}位！`;
+      this.grandPrixResultRankEl.classList.toggle('rank-1', rank === 1);
+    }
+    if (this.grandPrixResultTimeEl) {
+      this.grandPrixResultTimeEl.textContent = `TIME ${timeText}`;
+    }
+    if (this.grandPrixResultBestEl) {
+      const rankStr = typeof bestRank === 'number' ? `さいこう ${bestRank}位` : '';
+      const timeStr = bestTimeText ? `ベスト ${bestTimeText}` : '';
+      this.grandPrixResultBestEl.textContent = [rankStr, timeStr].filter(Boolean).join(' ／ ');
+    }
+    if (this.grandPrixResultBadgeEl) {
+      this.grandPrixResultBadgeEl.classList.toggle('hidden', !isNewRecord);
+    }
+    this._lastGpResultKey = '';
+    this.updateGrandPrixResultStandings(standings);
+  }
+
+  showGrandPrixIntro(top3 = []) {
+    if (this.gpLeaderboardListEl) {
+      const rows = this.gpLeaderboardListEl.querySelectorAll('.gp-lb-row');
+      rows.forEach((row, idx) => {
+        const rankEl = row.querySelector('.gp-lb-rank');
+        const timeEl = row.querySelector('.gp-lb-time');
+        const rec = Array.isArray(top3) ? top3[idx] : null;
+        if (rec && typeof rec.rank === 'number' && typeof rec.time === 'number') {
+          row.classList.remove('is-empty');
+          if (rankEl) rankEl.textContent = `${rec.rank}位`;
+          if (timeEl && this.game.miniMagicalGrandPrix) {
+            timeEl.textContent = this.game.miniMagicalGrandPrix.formatTime(rec.time);
+          }
+        } else {
+          row.classList.add('is-empty');
+          if (rankEl) rankEl.textContent = '---';
+          if (timeEl) timeEl.textContent = '--:--.--';
+        }
+      });
+    }
+
+    if (this.btnJumpEl) this.btnJumpEl.classList.add('hidden');
+    if (this.btnWings) this.btnWings.classList.add('hidden');
+    if (this.btnSunglasses) this.btnSunglasses.classList.add('hidden');
+    if (this.btnChat) this.btnChat.classList.add('hidden');
+    if (this.btnChatClear) this.btnChatClear.classList.add('hidden');
+    if (this.leftTouchZoneEl) this.leftTouchZoneEl.classList.add('hidden');
+    if (this.rightTouchZoneEl) this.rightTouchZoneEl.classList.add('hidden');
+    if (this.grandPrixIntroEl) this.grandPrixIntroEl.classList.remove('hidden');
+  }
+
+  hideGrandPrixIntro() {
+    if (this.grandPrixIntroEl) this.grandPrixIntroEl.classList.add('hidden');
+  }
+
+  hideGrandPrixUI() {
+    this.hideGrandPrixIntro();
+    this._lastGpResultKey = '';
+    if (this.grandPrixResultListEl) this.grandPrixResultListEl.innerHTML = '';
+    if (this.grandPrixHudEl) this.grandPrixHudEl.classList.add('hidden');
+    if (this.btnGrandPrixQuit) this.btnGrandPrixQuit.classList.add('hidden');
+    if (this.grandPrixQuitModal) this.grandPrixQuitModal.classList.add('hidden');
+    if (this.grandPrixResultEl) this.grandPrixResultEl.classList.add('hidden');
+    if (this.grandPrixResultBadgeEl) this.grandPrixResultBadgeEl.classList.add('hidden');
+    if (this.btnBroomSpeed) {
+      this.btnBroomSpeed.classList.add('hidden');
+      this.btnBroomSpeed.classList.remove('pressed');
+    }
+    this.hideRaceHud();
+    this.hideRaceCenterBanner();
+    if (this.leftTouchZoneEl) this.leftTouchZoneEl.classList.remove('hidden');
+    if (this.rightTouchZoneEl) this.rightTouchZoneEl.classList.remove('hidden');
+    if (this.btnJumpEl) this.btnJumpEl.classList.remove('hidden');
+    if (this.btnChat) this.btnChat.classList.remove('hidden');
+    if (this.btnChatClear) {
+      const hasChat = !!(this.game.player && this.game.player.chatText);
+      this.btnChatClear.classList.toggle('hidden', !hasChat);
+    }
   }
 
   hideRaceHud() {
@@ -1339,6 +1608,10 @@ class UIManager {
     if (this.broomQuitModal) this.broomQuitModal.classList.add('hidden');
     if (this.btnJumpEl) this.btnJumpEl.classList.remove('hidden');
     if (this.btnChat) this.btnChat.classList.remove('hidden');
+    if (this.btnChatClear) {
+      const hasChat = !!(this.game.player && this.game.player.chatText);
+      this.btnChatClear.classList.toggle('hidden', !hasChat);
+    }
   }
 
   updatePinballUI(scoreText, combo, mult, isNight, runState, chargeRatio, weather = null, weatherTimeLeft = 0) {
@@ -1480,6 +1753,8 @@ class UIManager {
     this.hideRaceUI();
     this.hideHideSeekUI();
     this.hideBroomUI();
+    this.hideGrandPrixIntro();
+    this.hideGrandPrixUI();
     this.hud.classList.remove('hidden');
     this.hideDialogue();
 
@@ -1517,6 +1792,7 @@ class UIManager {
     this.hideRaceUI();
     this.hideHideSeekUI();
     this.hideBroomUI();
+    this.hideGrandPrixUI();
     this.hud.classList.add('hidden');
     this.roomBadge.classList.add('hidden');
     this.btnWarpPartner.classList.add('hidden');
@@ -1557,7 +1833,7 @@ class UIManager {
 
   updateChatBubbles() {
     const game = this.game;
-    if (game.currentArea === 'mini_magicBroom') {
+    if (game.currentArea === 'mini_magicBroom' || game.currentArea === 'mini_magicalGrandPrix') {
       this.localBubble.classList.add('hidden');
       this.remoteBubble.classList.add('hidden');
       return;
@@ -1627,10 +1903,13 @@ class UIManager {
     const ppz = game.castleInterior.pinballPortalZ;
     const hx = game.castleInterior.hideSeekPortalX;
     const hz = game.castleInterior.hideSeekPortalZ;
+    const gpx = game.castleInterior.grandPrixPortalX;
+    const gpz = game.castleInterior.grandPrixPortalZ;
     const distSlider = Math.hypot(game.player.position.x, game.player.position.z - pz);
     const distFly = Math.hypot(game.player.position.x - fx, game.player.position.z - fz);
     const distPinball = Math.hypot(game.player.position.x - px, game.player.position.z - ppz);
     const distHideSeek = Math.hypot(game.player.position.x - hx, game.player.position.z - hz);
+    const distGrandPrix = Math.hypot(game.player.position.x - gpx, game.player.position.z - gpz);
 
     let nearest = 'slider';
     let minDist = distSlider;
@@ -1645,6 +1924,10 @@ class UIManager {
     if (distHideSeek < minDist) {
       nearest = 'hideSeek';
       minDist = distHideSeek;
+    }
+    if (distGrandPrix < minDist) {
+      nearest = 'grandPrix';
+      minDist = distGrandPrix;
     }
 
     if (minDist > 6.8) {
@@ -1662,6 +1945,9 @@ class UIManager {
       } else if (nearest === 'hideSeek') {
         this.portalInfoTitleEl.textContent = 'とうめいかくれんぼ';
         this.portalInfoDescEl.innerHTML = 'サングラスをひろってさがそう！<br>90びょうで何回みつけられるかな？';
+      } else if (nearest === 'grandPrix') {
+        this.portalInfoTitleEl.textContent = 'マジカルフライグランプリ';
+        this.portalInfoDescEl.innerHTML = 'ほうきにのって8人でレース！<br>わっかをくぐって1位をめざそう！';
       } else {
         this.portalInfoTitleEl.textContent = 'スカイスライダー';
         this.portalInfoDescEl.innerHTML = 'まえ：かそく ／ さゆう：ラインとり<br>ジャンプ：おじゃま雲をよけよう！';
@@ -1674,6 +1960,8 @@ class UIManager {
       this._tmpBubblePos.set(px, 3.85, ppz);
     } else if (nearest === 'hideSeek') {
       this._tmpBubblePos.set(hx, 3.85, hz);
+    } else if (nearest === 'grandPrix') {
+      this._tmpBubblePos.set(gpx, 3.85, gpz);
     } else {
       this._tmpBubblePos.set(0, 3.85, pz);
     }

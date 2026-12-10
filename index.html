@@ -185,13 +185,42 @@
         </div>
       </div>
 
+      <!-- マジカルフライグランプリ：進捗・タイムHUD・中断ボタン・リザルト -->
+      <div id="grandprix-hud" class="grandprix-hud hidden">
+        <span class="grandprix-hud-label">GRAND PRIX</span>
+        <span id="grandprix-timer-value" class="grandprix-hud-value">00:00.00</span>
+      </div>
+      <button id="btn-grandprix-quit" class="btn-race-quit btn-grandprix-quit hidden" aria-label="グランプリをやめる">
+        <span>レースをやめる</span>
+      </button>
+      <div id="grandprix-result" class="grandprix-result hidden">
+        <div class="gp-res-header">
+          <div id="grandprix-result-badge" class="fly-result-badge hidden">NEW RECORD!</div>
+          <div class="grandprix-result-label">MAGICAL FLY GRAND PRIX</div>
+          <div class="gp-res-summary">
+            <div id="grandprix-result-rank" class="grandprix-result-rank">1位！</div>
+            <div class="gp-res-times">
+              <div id="grandprix-result-time" class="grandprix-result-time">TIME 00:00.00</div>
+              <div id="grandprix-result-best" class="grandprix-result-best"></div>
+            </div>
+          </div>
+        </div>
+        <div id="gp-result-list" class="gp-res-list"></div>
+        <div class="gp-res-actions">
+          <button id="btn-grandprix-back" class="btn-gp-back">もどる</button>
+          <button id="btn-grandprix-retry" class="btn-gp-start gp-res-retry">
+            <span>もういちどあそぶ</span>
+          </button>
+        </div>
+      </div>
+
       <!-- デカまいまいレース：中断ボタン・順位HUD＆中央カウントダウン/ゴール表示 -->
       <button id="btn-race-quit" class="btn-race-quit hidden" aria-label="レースをやめる">
         <span>レースをやめる</span>
       </button>
       <div id="race-hud" class="race-hud hidden">
         <span id="race-rank-value" class="race-rank-value">1位</span>
-        <span class="race-rank-total">/ 6位</span>
+        <span id="race-rank-total" class="race-rank-total">/ 6位</span>
       </div>
       <div id="race-center-banner" class="race-center-banner hidden" aria-live="polite">
         <div id="race-center-main" class="race-center-main">3</div>
@@ -823,6 +852,221 @@
         </div>
       </div>
     </div>
+
+    <!-- マジカルフライグランプリ：出場レーサー一覧＆記録掲示板 -->
+    <div id="grandprix-intro" class="grandprix-intro-screen hidden">
+      <div class="gp-intro-inner">
+        <div class="gp-title-header">
+          <div class="gp-title-sub">MAGICAL FLY GRAND PRIX</div>
+          <h2 class="gp-title-main">マジカルフライグランプリ</h2>
+        </div>
+
+        <div class="gp-intro-body">
+          <div class="gp-roster-panel">
+            <div class="gp-section-label">ENTRY RACERS</div>
+            <div class="gp-roster-grid">
+              <div class="gp-racer-card gp-card-white">
+                <div class="gp-racer-bg"></div>
+                <div class="gp-racer-face-wrap">
+                  <svg class="gp-racer-face" viewBox="0 0 48 48">
+                    <circle cx="24" cy="31" r="13.5" fill="#ffffff" stroke="#1d222b" stroke-width="2.6"/>
+                    <path d="M12.5 34A13.5 13.5 0 0 0 35.5 34A14 14 0 0 1 12.5 34Z" fill="#dcdfe8"/>
+                    <path d="M14.5 28.5Q17.5 24.8 21 27.5Q17.8 27.2 14.5 28.5Z" fill="#6b728e" stroke="#1d222b" stroke-width="1.6" stroke-linejoin="round"/>
+                    <path d="M33.5 28.5Q30.5 24.8 27 27.5Q30.2 27.2 33.5 28.5Z" fill="#6b728e" stroke="#1d222b" stroke-width="1.6" stroke-linejoin="round"/>
+                    <path d="M24 32.5C21.5 30.5 17 31.8 15 35.2C13.5 37.6 11.2 37.2 10.5 35.4C10.5 38.6 13.5 41.2 17.5 40.6C20.5 40.2 22.5 37.5 24 37.5C25.5 37.5 27.5 40.2 30.5 40.6C34.5 41.2 37.5 38.6 37.5 35.4C36.8 37.2 34.5 37.6 33 35.2C31 31.8 26.5 30.5 24 32.5Z" fill="#6b728e" stroke="#1d222b" stroke-width="2.2" stroke-linejoin="round"/>
+                    <ellipse cx="24" cy="21" rx="19" ry="4.5" fill="#359c5b" stroke="#1d222b" stroke-width="2.4"/>
+                    <path d="M14.5 20L21 5.5L24.5 6.8L33.5 20Z" fill="#359c5b" stroke="#1d222b" stroke-width="2.4" stroke-linejoin="round"/>
+                    <path d="M15.8 17.5Q24 19.6 32.2 17.5L33.5 20Q24 21.8 14.5 20Z" fill="#246e3f"/>
+                    <polygon points="15.5,3 17,6.2 20.5,6.6 17.8,8.8 18.6,12.2 15.5,10.3 12.4,12.2 13.2,8.8 10.5,6.6 14,6.2" fill="#ffcf40" stroke="#1d222b" stroke-width="1.6" stroke-linejoin="round"/>
+                    <polygon points="18,14.5 19.2,17 21.8,17.4 19.8,19.1 20.4,21.6 18,20.2 15.6,21.6 16.2,19.1 14.2,17.4 16.8,17" fill="#ffcf40" stroke="#1d222b" stroke-width="1.5" stroke-linejoin="round"/>
+                    <polygon points="30,14.5 31.2,17 33.8,17.4 31.8,19.1 32.4,21.6 30,20.2 27.6,21.6 28.2,19.1 26.2,17.4 28.8,17" fill="#ffcf40" stroke="#1d222b" stroke-width="1.5" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="gp-racer-tag">1わく</div>
+                <div class="gp-racer-name">しろまいまい</div>
+              </div>
+
+              <div class="gp-racer-card gp-card-star">
+                <div class="gp-racer-bg"></div>
+                <div class="gp-racer-face-wrap">
+                  <svg class="gp-racer-face" viewBox="0 0 48 48">
+                    <path d="M24 4L29.6 15.8L42.6 17.5L33 26.5L35.5 39.4L24 33L12.5 39.4L15 26.5L5.4 17.5L18.4 15.8Z" fill="#ffd43b" stroke="#5c3306" stroke-width="3" stroke-linejoin="round"/>
+                    <circle cx="20.5" cy="22" r="2.2" fill="#3b1e04"/>
+                    <circle cx="29.5" cy="22" r="2.2" fill="#3b1e04"/>
+                    <circle cx="19.8" cy="21.2" r="0.8" fill="#ffffff"/>
+                    <circle cx="28.8" cy="21.2" r="0.8" fill="#ffffff"/>
+                    <ellipse cx="17.5" cy="25.5" rx="2.3" ry="1.3" fill="#ff8f8f" opacity="0.75"/>
+                    <ellipse cx="32.5" cy="25.5" rx="2.3" ry="1.3" fill="#ff8f8f" opacity="0.75"/>
+                    <path d="M21.5 26.5Q25 30.5 28.5 26.5" fill="none" stroke="#3b1e04" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                </div>
+                <div class="gp-racer-tag">2わく</div>
+                <div class="gp-racer-name">スターくん</div>
+              </div>
+
+              <div class="gp-racer-card gp-card-angel">
+                <div class="gp-racer-bg"></div>
+                <div class="gp-racer-face-wrap">
+                  <svg class="gp-racer-face" viewBox="0 0 48 48">
+                    <ellipse cx="24" cy="7" rx="10" ry="3.2" fill="none" stroke="#ffd633" stroke-width="3"/>
+                    <circle cx="24" cy="26" r="15" fill="#ffd04d" stroke="#465275" stroke-width="2.5"/>
+                    <ellipse cx="24" cy="28" rx="11.5" ry="10.5" fill="#ffe6d2"/>
+                    <path d="M10 23Q17 16 24 21Q31 16 38 23Q35 12 24 12Q13 12 10 23Z" fill="#ffd04d"/>
+                    <circle cx="20.5" cy="27" r="2.1" fill="#3b2420"/>
+                    <circle cx="29.5" cy="27" r="2.1" fill="#3b2420"/>
+                    <ellipse cx="17.5" cy="30.5" rx="2.2" ry="1.2" fill="#ff829b" opacity="0.65"/>
+                    <ellipse cx="32.5" cy="30.5" rx="2.2" ry="1.2" fill="#ff829b" opacity="0.65"/>
+                    <path d="M22 31.5Q25 34.5 28 31.5" fill="none" stroke="#9e504b" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                </div>
+                <div class="gp-racer-tag">3わく</div>
+                <div class="gp-racer-name">天使さん</div>
+              </div>
+
+              <div class="gp-racer-card gp-card-heart">
+                <div class="gp-racer-bg"></div>
+                <div class="gp-racer-face-wrap">
+                  <svg class="gp-racer-face" viewBox="0 0 48 44">
+                    <path d="M24 38C10 28.5 4 21 4 13.5C4 7.5 8.8 3.5 14.2 3.5C18.2 3.5 21.8 5.8 24 9.5C26.2 5.8 29.8 3.5 33.8 3.5C39.2 3.5 44 7.5 44 13.5C44 21 38 28.5 24 38Z" fill="#f4538a" stroke="#450b20" stroke-width="3" stroke-linejoin="round"/>
+                    <ellipse cx="14" cy="11" rx="4.5" ry="2.3" transform="rotate(-20 14 11)" fill="#ffc6e0" opacity="0.7"/>
+                    <circle cx="19" cy="18" r="2.3" fill="#3b0c1b"/>
+                    <circle cx="31" cy="18" r="2.3" fill="#3b0c1b"/>
+                    <circle cx="18.2" cy="17.2" r="0.8" fill="#ffffff"/>
+                    <circle cx="30.2" cy="17.2" r="0.8" fill="#ffffff"/>
+                    <path d="M20 23.5Q25 25 30 23.5Q28.5 29.5 25 29.5Q21.5 29.5 20 23.5Z" fill="#d93829" stroke="#3b0c1b" stroke-width="1.6" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="gp-racer-tag">4わく</div>
+                <div class="gp-racer-name">ハートちゃん</div>
+              </div>
+
+              <div class="gp-racer-card gp-card-purple">
+                <div class="gp-racer-bg"></div>
+                <div class="gp-racer-face-wrap">
+                  <svg class="gp-racer-face" viewBox="0 0 48 48">
+                    <circle cx="24" cy="24" r="19" fill="#9954ff" stroke="#290c42" stroke-width="3"/>
+                    <circle cx="19.5" cy="21.5" r="2.6" fill="#25073d"/>
+                    <circle cx="30.5" cy="21.5" r="2.6" fill="#25073d"/>
+                    <circle cx="18.6" cy="20.5" r="0.9" fill="#ffffff"/>
+                    <circle cx="29.6" cy="20.5" r="0.9" fill="#ffffff"/>
+                    <ellipse cx="16" cy="25.8" rx="2.4" ry="1.3" fill="#ff82c3" opacity="0.7"/>
+                    <ellipse cx="34" cy="25.8" rx="2.4" ry="1.3" fill="#ff82c3" opacity="0.7"/>
+                    <path d="M19.5 26.5Q25 28 30.5 26.5Q28.8 33 25 33Q21.2 33 19.5 26.5Z" fill="#47126b" stroke="#25073d" stroke-width="1.6" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="gp-racer-tag">5わく</div>
+                <div class="gp-racer-name">むらさきまいまい</div>
+              </div>
+
+              <div class="gp-racer-card gp-card-pink">
+                <div class="gp-racer-bg"></div>
+                <div class="gp-racer-face-wrap">
+                  <svg class="gp-racer-face" viewBox="0 0 48 48">
+                    <circle cx="24" cy="24" r="19" fill="#ff82b8" stroke="#470f28" stroke-width="3"/>
+                    <circle cx="19.5" cy="21.5" r="2.6" fill="#3d0c22"/>
+                    <circle cx="30.5" cy="21.5" r="2.6" fill="#3d0c22"/>
+                    <circle cx="18.6" cy="20.5" r="0.9" fill="#ffffff"/>
+                    <circle cx="29.6" cy="20.5" r="0.9" fill="#ffffff"/>
+                    <ellipse cx="16" cy="25.8" rx="2.4" ry="1.3" fill="#ffc4e0" opacity="0.8"/>
+                    <ellipse cx="34" cy="25.8" rx="2.4" ry="1.3" fill="#ffc4e0" opacity="0.8"/>
+                    <path d="M19.5 26.5Q25 28 30.5 26.5Q28.8 33 25 33Q21.2 33 19.5 26.5Z" fill="#8c1d4c" stroke="#3d0c22" stroke-width="1.6" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="gp-racer-tag">6わく</div>
+                <div class="gp-racer-name">ぴんくまいまい</div>
+              </div>
+
+              <div class="gp-racer-card gp-card-spike">
+                <div class="gp-racer-bg"></div>
+                <div class="gp-racer-face-wrap">
+                  <svg class="gp-racer-face" viewBox="0 0 48 48">
+                    <polygon points="24,2 27.5,9.5 34.5,4.5 34,12.5 42.5,11.5 38,18.5 46,22 39,26.5 45,33 36.5,33.5 39,41.5 31,38 29,46 24,39.5 19,46 17,38 9,41.5 11.5,33.5 3,33 9,26.5 2,22 10,18.5 5.5,11.5 14,12.5 13.5,4.5 20.5,9.5" fill="#121218"/>
+                    <circle cx="18" cy="24" r="4.5" fill="#ffffff"/>
+                    <circle cx="30" cy="24" r="4.5" fill="#ffffff"/>
+                    <circle cx="18.6" cy="24.2" r="2.3" fill="#0a0a0e"/>
+                    <circle cx="29.4" cy="24.2" r="2.3" fill="#0a0a0e"/>
+                    <path d="M12.5 18.5L22.5 22.2L22 19L13 16Z" fill="#0a0a0e"/>
+                    <path d="M35.5 18.5L25.5 22.2L26 19L35 16Z" fill="#0a0a0e"/>
+                  </svg>
+                </div>
+                <div class="gp-racer-tag">7わく</div>
+                <div class="gp-racer-name">とげまい</div>
+              </div>
+
+              <div class="gp-racer-card gp-card-red is-you">
+                <div class="gp-racer-bg"></div>
+                <div class="gp-racer-you-badge">YOU</div>
+                <div class="gp-racer-face-wrap">
+                  <svg class="gp-racer-face" viewBox="0 0 48 48">
+                    <circle cx="24" cy="24" r="19" fill="#f23b3b" stroke="#3b0d0c" stroke-width="3"/>
+                    <circle cx="19.2" cy="21" r="2.6" fill="#330808"/>
+                    <circle cx="30.8" cy="21" r="2.6" fill="#330808"/>
+                    <circle cx="18.3" cy="20" r="1.0" fill="#ffffff"/>
+                    <circle cx="29.9" cy="20" r="1.0" fill="#ffffff"/>
+                    <ellipse cx="15.5" cy="25.5" rx="2.4" ry="1.3" fill="#ff8296" opacity="0.7"/>
+                    <ellipse cx="34.5" cy="25.5" rx="2.4" ry="1.3" fill="#ff8296" opacity="0.7"/>
+                    <path d="M19 26Q25 27.8 31 26Q29.2 33 25 33Q20.8 33 19 26Z" fill="#4a0b0b" stroke="#330808" stroke-width="1.6" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="gp-racer-tag">8わく</div>
+                <div class="gp-racer-name">あかまいまい</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="gp-intro-bottom">
+          <div class="gp-intro-actions">
+            <button id="btn-grandprix-intro-back" class="btn-gp-back">お城にもどる</button>
+            <button id="btn-grandprix-start" class="btn-gp-start">
+              <span>レーススタート</span>
+            </button>
+          </div>
+
+          <aside class="gp-leaderboard-panel" aria-label="これまでのきろく トップ3">
+            <div class="gp-lb-header">
+              <span class="gp-lb-badge">TOP 3</span>
+              <span class="gp-lb-title">これまでのきろく</span>
+            </div>
+            <div id="gp-leaderboard-list" class="gp-lb-list">
+              <div class="gp-lb-row rank-1">
+                <span class="gp-lb-pos">1st</span>
+                <span class="gp-lb-rank">---</span>
+                <span class="gp-lb-time">--:--.--</span>
+              </div>
+              <div class="gp-lb-row rank-2">
+                <span class="gp-lb-pos">2nd</span>
+                <span class="gp-lb-rank">---</span>
+                <span class="gp-lb-time">--:--.--</span>
+              </div>
+              <div class="gp-lb-row rank-3">
+                <span class="gp-lb-pos">3rd</span>
+                <span class="gp-lb-rank">---</span>
+                <span class="gp-lb-time">--:--.--</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <!-- マジカルフライグランプリ中断確認モーダル -->
+    <div id="grandprix-quit-modal" class="overlay-screen hidden">
+      <div class="modal-card">
+        <div class="card-inner-frame">
+          <h2 class="modal-title">レースをやめる</h2>
+          <p class="join-desc">グランプリをちゅうだんして<br>お城にもどりますか？</p>
+          <div class="join-actions">
+            <button id="btn-grandprix-quit-confirm" class="btn-primary">
+              <span>やめる</span>
+            </button>
+            <button id="btn-grandprix-quit-cancel" class="btn-primary btn-close">
+              <span>つづける</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
@@ -851,6 +1095,7 @@
   <script src="js/mini_giantRace.js"></script>
   <script src="js/mini_hideSeek.js"></script>
   <script src="js/mini_magicBroom.js"></script>
+  <script src="js/mini_magicalGrandPrix.js"></script>
   <script src="js/controls.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/ui.js"></script>

@@ -13,7 +13,9 @@ Object.assign(MaimaiGame.prototype, {
       this.currentArea !== 'mini_giantRace' &&
       this.remoteArea !== 'mini_giantRace' &&
       this.currentArea !== 'mini_hideSeek' &&
-      this.remoteArea !== 'mini_hideSeek';
+      this.remoteArea !== 'mini_hideSeek' &&
+      this.currentArea !== 'mini_magicalGrandPrix' &&
+      this.remoteArea !== 'mini_magicalGrandPrix';
     this.ui.updateWarpPartnerVisibility(canWarp);
   },
 
@@ -213,7 +215,9 @@ Object.assign(MaimaiGame.prototype, {
                           ? 'mini_giantRace'
                           : data.ar === 'mini_hideSeek'
                             ? 'mini_hideSeek'
-                            : 'sky';
+                            : data.ar === 'mini_magicalGrandPrix'
+                              ? 'mini_magicalGrandPrix'
+                              : 'sky';
         }
         if (this.remotePlayer) {
           this.remotePlayer.applyRemoteState(data);
@@ -315,7 +319,9 @@ Object.assign(MaimaiGame.prototype, {
       this.currentArea === 'mini_giantRace' ||
       this.remoteArea === 'mini_giantRace' ||
       this.currentArea === 'mini_hideSeek' ||
-      this.remoteArea === 'mini_hideSeek'
+      this.remoteArea === 'mini_hideSeek' ||
+      this.currentArea === 'mini_magicalGrandPrix' ||
+      this.remoteArea === 'mini_magicalGrandPrix'
     ) return;
     this.ui.setRespawnFlash(true);
     this._ridingGiantMaimai = null;

@@ -12,6 +12,8 @@ class CastleInterior {
     this.pinballPortalZ = -10.0;
     this.hideSeekPortalX = -10.2;
     this.hideSeekPortalZ = -5.6;
+    this.grandPrixPortalX = 10.2;
+    this.grandPrixPortalZ = -5.6;
     this.openAmount = 0;
     this.doorOpenAngle = Math.PI * 0.58;
     this.isFloorHidden = false;
@@ -28,6 +30,7 @@ class CastleInterior {
     this._createFlyWarpPortal();
     this._createPinballWarpPortal();
     this._createHideSeekWarpPortal();
+    this._createGrandPrixWarpPortal();
     this._createTransparentCoins();
   }
 
@@ -958,6 +961,108 @@ class CastleInterior {
     return Math.hypot(dx, dz) < 1.38 && pos.y >= 0 && pos.y < 3.4;
   }
 
+  _createGrandPrixWarpPortal() {
+    // 夜空側・一番右（x = 10.2, z = -5.6）に浮くマジカルフライグランプリのワープポータル
+    const portalCanvas = document.createElement('canvas');
+    portalCanvas.width = 256;
+    portalCanvas.height = 256;
+    const ctx = portalCanvas.getContext('2d');
+
+    const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 124);
+    grad.addColorStop(0.0, 'rgba(255, 255, 240, 0.98)');
+    grad.addColorStop(0.32, 'rgba(130, 248, 185, 0.90)');
+    grad.addColorStop(0.66, 'rgba(72, 206, 255, 0.80)');
+    grad.addColorStop(0.92, 'rgba(255, 210, 96, 0.48)');
+    grad.addColorStop(1.0, 'rgba(255, 210, 96, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 3; i++) {
+      const a0 = (i / 3) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(128, 128, 52 + i * 16, a0, a0 + Math.PI * 0.9);
+      ctx.stroke();
+    }
+
+    const portalTex = new THREE.CanvasTexture(portalCanvas);
+    portalTex.encoding = THREE.sRGBEncoding;
+
+    this.grandPrixPortalGroup = new THREE.Group();
+    this.grandPrixPortalGroup.position.set(this.grandPrixPortalX, 1.75, this.grandPrixPortalZ);
+    this.grandPrixPortalGroup.rotation.y = -Math.atan2(this.grandPrixPortalX, -this.grandPrixPortalZ);
+    this.scene.add(this.grandPrixPortalGroup);
+
+    this.grandPrixPortalDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.48, 36),
+      new THREE.MeshBasicMaterial({
+        map: portalTex,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    this.grandPrixPortalGroup.add(this.grandPrixPortalDisc);
+
+    const outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.5, 0.075, 10, 40),
+      new THREE.MeshBasicMaterial({ color: 0x52f298 })
+    );
+    this.grandPrixPortalGroup.add(outerRing);
+
+    const innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.22, 0.035, 8, 36),
+      new THREE.MeshBasicMaterial({ color: 0xffe473 })
+    );
+    this.grandPrixPortalGroup.add(innerRing);
+
+    // 床面反射用ポータル
+    this.grandPrixPortalReflectGroup = new THREE.Group();
+    this.grandPrixPortalReflectGroup.position.set(this.grandPrixPortalX, -1.75, this.grandPrixPortalZ);
+    this.grandPrixPortalReflectGroup.rotation.y = -Math.atan2(this.grandPrixPortalX, -this.grandPrixPortalZ);
+    this.grandPrixPortalReflectGroup.scale.set(1, -1, 1);
+    this.grandPrixPortalReflectGroup.renderOrder = -1;
+    this.scene.add(this.grandPrixPortalReflectGroup);
+
+    this.grandPrixPortalReflectDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.48, 28),
+      new THREE.MeshBasicMaterial({
+        map: portalTex,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide,
+        stencilWrite: true,
+        stencilRef: 1,
+        stencilFunc: THREE.EqualStencilFunc
+      })
+    );
+    this.grandPrixPortalReflectGroup.add(this.grandPrixPortalReflectDisc);
+
+    const reflRingMat = new THREE.MeshBasicMaterial({
+      color: 0x52f298,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.BackSide,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc
+    });
+    const reflOuterRing = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.075, 8, 32), reflRingMat);
+    this.grandPrixPortalReflectGroup.add(reflOuterRing);
+  }
+
+  isPlayerInGrandPrixPortal(pos) {
+    if (!pos) return false;
+    const dx = pos.x - this.grandPrixPortalX;
+    const dz = pos.z - this.grandPrixPortalZ;
+    return Math.hypot(dx, dz) < 1.38 && pos.y >= 0 && pos.y < 3.4;
+  }
+
   _createTransparentCoinGlowTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 64;
@@ -1175,6 +1280,8 @@ class CastleInterior {
     this.portalReflectGroup.visible = !hideFloor;
     this.flyPortalReflectGroup.visible = !hideFloor;
     this.pinballPortalReflectGroup.visible = !hideFloor;
+    this.hideSeekPortalReflectGroup.visible = !hideFloor;
+    this.grandPrixPortalReflectGroup.visible = !hideFloor;
 
     if (hideFloor) {
       for (const entry of this.reflectionPool.values()) {
@@ -1240,6 +1347,16 @@ class CastleInterior {
     this.hideSeekPortalReflectGroup.position.y = -(1.75 + hsFloatY);
     this.hideSeekPortalReflectGroup.scale.set(hsPulse, -hsPulse, hsPulse);
     this.hideSeekPortalReflectDisc.rotation.z = -this.time * 0.9;
+
+    // 夜空側・一番右（マジカルフライグランプリ）ポータルのアニメーション
+    const gpFloatY = Math.sin(this.time * 1.8 + 4.8) * 0.09;
+    const gpPulse = 1.0 + Math.sin(this.time * 2.6 + 4.8) * 0.035;
+    this.grandPrixPortalGroup.position.y = 1.75 + gpFloatY;
+    this.grandPrixPortalGroup.scale.setScalar(gpPulse);
+    this.grandPrixPortalDisc.rotation.z = this.time * 0.95;
+    this.grandPrixPortalReflectGroup.position.y = -(1.75 + gpFloatY);
+    this.grandPrixPortalReflectGroup.scale.set(gpPulse, -gpPulse, gpPulse);
+    this.grandPrixPortalReflectDisc.rotation.z = this.time * 0.95;
 
     // 扉の自動開閉（内側 -Z 側に開くため広めに反応）
     const distLocal = playerPos

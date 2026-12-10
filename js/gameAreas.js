@@ -967,6 +967,8 @@ Object.assign(MaimaiGame.prototype, {
       this.isAreaTransitioning = false;
 
       if (cleared) {
+        this.ownedItems.magic_broom_cleared = true;
+        this._saveOwnedItems();
         this.whiteBroomClearTalk = true;
         if (this.rainLand.whiteBuddy) {
           this.rainLand.whiteBuddy.setTalking(true);
@@ -982,6 +984,118 @@ Object.assign(MaimaiGame.prototype, {
           true
         );
       }
+    }, 240);
+  },
+
+  _enterMiniMagicalGrandPrix() {
+    if (this.isAreaTransitioning || this.currentArea === 'mini_magicalGrandPrix') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.ui.hideDialogue();
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this.currentArea = 'mini_magicalGrandPrix';
+      this.sound.setBgmMode('mini_magicalGrandPrix');
+      this.controls.reset();
+      this.player.setScene(this.miniMagicalGrandPrix.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.miniMagicalGrandPrix.scene);
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      this.miniMagicalGrandPrix.startNewRun(this.player);
+      this._syncWingsButtonAndEquip();
+      this.ui.hideGrandPrixUI();
+      this.ui.showGrandPrixIntro(this.miniMagicalGrandPrix.record.top3);
+
+      this.miniMagicalGrandPrix.updateCamera(this.camera, this.camLookTarget, this.player, this.controls, 1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 220);
+  },
+
+  retryMagicalGrandPrix() {
+    if (this.isAreaTransitioning || this.currentArea !== 'mini_magicalGrandPrix') return;
+    this.isAreaTransitioning = true;
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+
+    setTimeout(() => {
+      this.controls.reset();
+      this.miniMagicalGrandPrix.startNewRun(this.player);
+      this._syncWingsButtonAndEquip();
+      this.ui.hideGrandPrixUI();
+      this.ui.showGrandPrixIntro(this.miniMagicalGrandPrix.record.top3);
+      this.miniMagicalGrandPrix.updateCamera(this.camera, this.camLookTarget, this.player, this.controls, 1.0);
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 180);
+  },
+
+  startMagicalGrandPrixRace() {
+    if (this.isAreaTransitioning || this.currentArea !== 'mini_magicalGrandPrix') return;
+    if (!this.miniMagicalGrandPrix || this.miniMagicalGrandPrix.runState !== 'intro') return;
+    this.controls.reset();
+    this.ui.hideGrandPrixIntro();
+    this.miniMagicalGrandPrix.beginCountdown();
+    this.ui.updateGrandPrixUI(0, this.miniMagicalGrandPrix.rings.length, '00:00.00', 8, false, false);
+    this.ui.showRaceCenterBanner('3', 'count', '');
+  },
+
+  quitMagicalGrandPrix() {
+    this.isPaused = false;
+    if (this.currentArea !== 'mini_magicalGrandPrix' || this.isAreaTransitioning) return;
+    this.returnToCastleFromGrandPrix();
+  },
+
+  returnToCastleFromGrandPrix() {
+    if (this.isAreaTransitioning || this.currentArea === 'castle') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this.currentArea = 'castle';
+      this.sound.setBgmMode('default');
+      this.controls.reset();
+      this.ui.hideGrandPrixUI();
+      this.player.setScene(this.castleInterior.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.castleInterior.scene);
+      }
+
+      this._syncWingsButtonAndEquip();
+      const gx = this.castleInterior.grandPrixPortalX;
+      const gz = this.castleInterior.grandPrixPortalZ;
+      const gLen = Math.hypot(gx, gz) || 1;
+      const spawnDist = Math.max(2.0, gLen - 3.4);
+      const spawnPos = new THREE.Vector3((gx / gLen) * spawnDist, 4.8, (gz / gLen) * spawnDist);
+      const faceYaw = Math.atan2(-gx, -gz);
+      this.player.facingYaw = faceYaw;
+      this.player.resetTo(spawnPos);
+      this.camYaw = faceYaw;
+      this.camPitch = 0.24;
+      this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
+      this._updateCamera(1.0);
+      this.castleInterior.updateFloorVisibility(this.camera.position, this.camLookTarget);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
     }, 240);
   }
 });

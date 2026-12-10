@@ -157,6 +157,7 @@ class MaimaiGame {
     this.miniGiantRace = new MiniGiantRace();
     this.miniHideSeek = new MiniHideSeek();
     this.miniMagicBroom = new MiniMagicBroom(this.rainLand);
+    this.miniMagicalGrandPrix = new MiniMagicalGrandPrix();
     this.player = new Player(this.scene, { colorTheme: 'red' });
     this.controls = new ControlsManager();
     this.physics = new PhysicsSystem();
@@ -203,6 +204,7 @@ class MaimaiGame {
     if (this.currentArea === 'mini_pinball') return this.miniPinball.scene;
     if (this.currentArea === 'mini_giantRace') return this.miniGiantRace.scene;
     if (this.currentArea === 'mini_hideSeek') return this.miniHideSeek.scene;
+    if (this.currentArea === 'mini_magicalGrandPrix') return this.miniMagicalGrandPrix.scene;
     return this.scene;
   }
 
@@ -430,7 +432,7 @@ class MaimaiGame {
     if (this.currentArea === 'mini_flyContest') {
       return this.miniFlyContest.getShadowGroundInfo(px, py, pz);
     }
-    if (this.currentArea === 'mini_pinball') {
+    if (this.currentArea === 'mini_pinball' || this.currentArea === 'mini_magicalGrandPrix') {
       return null;
     }
     if (this.currentArea === 'mini_giantRace') {
@@ -580,6 +582,61 @@ class MaimaiGame {
         this._returnToRainLandFromBroom(true);
       }
 
+      this._syncNetwork(dt);
+      this.ui.updateChatBubbles();
+      return;
+    }
+
+    // ミニゲーム「マジカルフライグランプリ」専用更新ループ
+    if (this.currentArea === 'mini_magicalGrandPrix') {
+      if (this.remotePlayer) {
+        this.remotePlayer.group.visible = false;
+        this.remotePlayer.dropShadow.visible = false;
+      }
+
+      const res = this.miniMagicalGrandPrix.update(dt, this.player, this.controls, this.sound);
+      const timeStr = this.miniMagicalGrandPrix.formatTime(res.elapsedTime);
+
+      if (res.runState === 'intro') {
+        this.ui.hideRaceCenterBanner();
+      } else if (res.runState === 'countdown') {
+        this.ui.updateGrandPrixUI(0, res.totalRings, timeStr, 8, false, false);
+        this.ui.showRaceCenterBanner(res.countdownText, 'count', '');
+      } else if (res.runState === 'racing') {
+        this.ui.updateGrandPrixUI(res.currentRings, res.totalRings, timeStr, res.rank, true, true);
+        if (res.countdownText) {
+          this.ui.showRaceCenterBanner(res.countdownText, 'start', '');
+        } else {
+          this.ui.hideRaceCenterBanner();
+        }
+      } else if (res.runState === 'goal_result') {
+        this.ui.updateGrandPrixUI(res.totalRings, res.totalRings, timeStr, res.finalRank, false, false);
+        this.ui.hideRaceCenterBanner();
+      }
+
+      if (res.respawning) {
+        this.ui.setRespawnFlash(true);
+        setTimeout(() => {
+          this.ui.setRespawnFlash(false);
+        }, 180);
+      }
+
+      if (res.justGoal) {
+        const rec = this.miniMagicalGrandPrix.record;
+        const bestTimeStr = rec.bestTime ? this.miniMagicalGrandPrix.formatTime(rec.bestTime) : null;
+        this.ui.showGrandPrixResult(
+          res.finalRank,
+          timeStr,
+          rec.bestRank,
+          bestTimeStr,
+          res.isNewBestTime || res.isNewBestRank,
+          res.standings || []
+        );
+      } else if (res.runState === 'goal_result' && res.standings) {
+        this.ui.updateGrandPrixResultStandings(res.standings);
+      }
+
+      this.miniMagicalGrandPrix.updateCamera(this.camera, this.camLookTarget, this.player, this.controls, dt);
       this._syncNetwork(dt);
       this.ui.updateChatBubbles();
       return;
@@ -1771,6 +1828,18 @@ class MaimaiGame {
           this.ui.showToast('「とうめいサングラス」をショップでかうとあそべるよ！', 2.8);
         } else {
           this._enterMiniHideSeek();
+        }
+      } else if (
+        !this.isAreaTransitioning &&
+        this.areaPortalCooldown <= 0 &&
+        this.castleInterior.isPlayerInGrandPrixPortal(this.player.position)
+      ) {
+        if (!this.ownedItems.magic_broom_cleared) {
+          this.areaPortalCooldown = 1.6;
+          this.sound.playClick();
+          this.ui.showToast('レインランドで まほうのほうきの れんしゅうを クリアすると はいれるよ！', 3.0);
+        } else {
+          this._enterMiniMagicalGrandPrix();
         }
       }
     } else if (this.currentArea === 'sky' && !this.isAreaTransitioning && this.areaPortalCooldown <= 0) {

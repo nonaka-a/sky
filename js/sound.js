@@ -13,7 +13,8 @@ class SoundManager {
       giant_island: { url: 'sounds/BGM_giant.mp3', volume: 0.42 },
       mini_giantRace: { url: 'sounds/BGM_giantRace.mp3', volume: 0.42 },
       mini_hideSeek: { url: 'sounds/BGM_kakurenbo.mp3', volume: 0.42 },
-      rain_land: { url: 'sounds/BGM_rain.mp3', volume: 0.48 }
+      rain_land: { url: 'sounds/BGM_rain.mp3', volume: 0.48 },
+      mini_magicalGrandPrix: { url: 'sounds/BGM_GrandPrix.mp3', volume: 0.44 }
     };
     this.bgmBuffers = {};
     this.bgmLoadPromises = {};
@@ -29,6 +30,7 @@ class SoundManager {
     this.giantRaceBgmAudio = null;
     this.hideSeekBgmAudio = null;
     this.rainBgmAudio = null;
+    this.grandPrixBgmAudio = null;
     this.fireworkFiles = [
       'sounds/firework.mp3',
       'sounds/firework_s.mp3',
@@ -108,6 +110,15 @@ class SoundManager {
     return this.rainBgmAudio;
   }
 
+  _ensureGrandPrixBgm() {
+    if (!this.grandPrixBgmAudio && typeof Audio !== 'undefined') {
+      this.grandPrixBgmAudio = new Audio('sounds/BGM_GrandPrix.mp3');
+      this.grandPrixBgmAudio.loop = true;
+      this.grandPrixBgmAudio.volume = 0.44;
+    }
+    return this.grandPrixBgmAudio;
+  }
+
   _loadBgmBuffer(mode) {
     if (this.bgmBuffers[mode]) {
       return Promise.resolve(this.bgmBuffers[mode]);
@@ -156,6 +167,7 @@ class SoundManager {
     this._loadBgmBuffer('mini_giantRace');
     this._loadBgmBuffer('mini_hideSeek');
     this._loadBgmBuffer('rain_land');
+    this._loadBgmBuffer('mini_magicalGrandPrix');
   }
 
   _stopCurrentWebAudioBgm() {
@@ -259,6 +271,14 @@ class SoundManager {
       }
       return;
     }
+    if (mode === 'mini_magicalGrandPrix') {
+      const audio = this._ensureGrandPrixBgm();
+      if (audio) {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+      }
+      return;
+    }
     const defaultAudio = this._ensureDefaultBgm();
     if (defaultAudio && defaultAudio.paused) {
       defaultAudio.play().catch(() => {});
@@ -281,7 +301,9 @@ class SoundManager {
                   ? 'mini_hideSeek'
                   : mode === 'rain_land'
                     ? 'rain_land'
-                    : 'default';
+                    : mode === 'mini_magicalGrandPrix'
+                      ? 'mini_magicalGrandPrix'
+                      : 'default';
     if (this.bgmMode === nextMode) return;
     this.bgmMode = nextMode;
     if (this.isPlayingBgm && this.enabled) {
@@ -692,6 +714,10 @@ class SoundManager {
     if (this.rainBgmAudio) {
       this.rainBgmAudio.pause();
       this.rainBgmAudio.currentTime = 0;
+    }
+    if (this.grandPrixBgmAudio) {
+      this.grandPrixBgmAudio.pause();
+      this.grandPrixBgmAudio.currentTime = 0;
     }
   }
 }

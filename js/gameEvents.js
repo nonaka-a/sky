@@ -73,8 +73,9 @@ Object.assign(MaimaiGame.prototype, {
     const inRace = this.currentArea === 'mini_giantRace';
     const inHideSeek = this.currentArea === 'mini_hideSeek';
     const inBroom = this.currentArea === 'mini_magicBroom';
+    const inGrandPrix = this.currentArea === 'mini_magicalGrandPrix';
 
-    const canUseWings = !!this.ownedItems.angel_wings && !inSlider && !inFly && !inPinball && !inBroom;
+    const canUseWings = !!this.ownedItems.angel_wings && !inSlider && !inFly && !inPinball && !inBroom && !inGrandPrix;
     const equipped = inFly ? !!this.ownedItems.angel_wings : (canUseWings && this.wingsDesired);
 
     const canUseSunglasses =
@@ -84,7 +85,8 @@ Object.assign(MaimaiGame.prototype, {
       !inPinball &&
       !inRace &&
       !inHideSeek &&
-      !inBroom;
+      !inBroom &&
+      !inGrandPrix;
     const sunglassesEquipped = inHideSeek
       ? !!(this.miniHideSeek && this.miniHideSeek.runState === 'playing' && this.miniHideSeek.sunglassesOn)
       : (canUseSunglasses && this.sunglassesDesired);
@@ -101,7 +103,7 @@ Object.assign(MaimaiGame.prototype, {
   },
 
   toggleWingsEquipped() {
-    if (!this.ownedItems.angel_wings || this.currentArea === 'mini_skySlider' || this.currentArea === 'mini_flyContest' || this.currentArea === 'mini_pinball') return;
+    if (!this.ownedItems.angel_wings || this.currentArea === 'mini_skySlider' || this.currentArea === 'mini_flyContest' || this.currentArea === 'mini_pinball' || this.currentArea === 'mini_magicBroom' || this.currentArea === 'mini_magicalGrandPrix') return;
     this.wingsDesired = !this.wingsDesired;
     this._syncWingsButtonAndEquip();
     if (this.wingsDesired) {
@@ -120,7 +122,9 @@ Object.assign(MaimaiGame.prototype, {
       this.currentArea === 'mini_flyContest' ||
       this.currentArea === 'mini_pinball' ||
       this.currentArea === 'mini_giantRace' ||
-      this.currentArea === 'mini_hideSeek'
+      this.currentArea === 'mini_hideSeek' ||
+      this.currentArea === 'mini_magicBroom' ||
+      this.currentArea === 'mini_magicalGrandPrix'
     ) return;
     this.sunglassesDesired = !this.sunglassesDesired;
     this._syncWingsButtonAndEquip();

@@ -2524,3 +2524,8 @@ button {
   color: #1fa35b;
   font-weight: 900;
 }
+
+.dialogue-keyword-red {
+  color: #e63c5c;
+  font-weight: 900;
+}

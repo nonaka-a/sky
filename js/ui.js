@@ -1016,9 +1016,15 @@ class UIManager {
       const parts = message.split(/(\[\[[^\]]+\]\])/g);
       for (const part of parts) {
         if (part.startsWith('[[') && part.endsWith(']]')) {
+          const inner = part.slice(2, -2);
           const span = document.createElement('span');
-          span.className = 'dialogue-keyword-green';
-          span.textContent = part.slice(2, -2);
+          if (inner.startsWith('red:')) {
+            span.className = 'dialogue-keyword-red';
+            span.textContent = inner.slice(4);
+          } else {
+            span.className = 'dialogue-keyword-green';
+            span.textContent = inner;
+          }
           this.dialogueText.appendChild(span);
         } else if (part) {
           this.dialogueText.appendChild(document.createTextNode(part));

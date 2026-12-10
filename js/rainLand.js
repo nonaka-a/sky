@@ -986,9 +986,9 @@ class RainLand {
     this.heartBuddyRefl = this._createBuddyReflection(this.heartBuddy.group, 0.28);
     this._syncHeartBuddyReflection();
 
-    // スターくん：中央付近の水面の上を大きく素早く飛び跳ねている
-    this.starHomeCenter = new THREE.Vector3(0, 0, -2.0);
-    this.starStartPos = new THREE.Vector3(0, this.floorY + 0.64, -2.0);
+    // スターくん：スタート地点から離れた中央奥の水面の上を飛び跳ねている
+    this.starHomeCenter = new THREE.Vector3(6.0, 0, -28.0);
+    this.starStartPos = new THREE.Vector3(6.0, this.floorY + 0.64, -28.0);
     this.starBuddy = new StarBuddy(this.starStartPos);
     this.starBuddy.isGrounded = true;
     this.starBuddy.facingYaw = 0.7;
@@ -1113,21 +1113,21 @@ class RainLand {
 
         this.starWaitTimer -= dt;
         if (this.starWaitTimer <= 0) {
-          this.starWaitTimer = 0.02 + Math.random() * 0.06;
+          this.starWaitTimer = 0.06 + Math.random() * 0.10;
 
           const dxCenter = this.starHomeCenter.x - star.position.x;
           const dzCenter = this.starHomeCenter.z - star.position.z;
           const distCenter = Math.hypot(dxCenter, dzCenter);
 
           let nextYaw;
-          if (distCenter > 24.0) {
+          if (distCenter > 17.0) {
             nextYaw = Math.atan2(dxCenter, dzCenter) + (Math.random() - 0.5) * 0.9;
           } else {
             nextYaw = star.facingYaw + (Math.random() - 0.5) * 2.5;
           }
 
-          const horizSpeed = 11.2 + Math.random() * 4.8;
-          const jumpVy = 13.8 + Math.random() * 4.4;
+          const horizSpeed = 8.4 + Math.random() * 3.0;
+          const jumpVy = 11.8 + Math.random() * 3.2;
 
           star.facingYaw = nextYaw;
           star.velocity.set(Math.sin(nextYaw) * horizSpeed, jumpVy, Math.cos(nextYaw) * horizSpeed);
@@ -1141,11 +1141,11 @@ class RainLand {
 
         // ランタン柱や脱出光柱・外周に寄りすぎたら内側へ跳ね返す
         const distCenter = Math.hypot(star.position.x - this.starHomeCenter.x, star.position.z - this.starHomeCenter.z);
-        if (distCenter > 29.0) {
+        if (distCenter > 21.0) {
           const nx = (this.starHomeCenter.x - star.position.x) / distCenter;
           const nz = (this.starHomeCenter.z - star.position.z) / distCenter;
-          star.position.x = this.starHomeCenter.x - nx * 29.0;
-          star.position.z = this.starHomeCenter.z - nz * 29.0;
+          star.position.x = this.starHomeCenter.x - nx * 21.0;
+          star.position.z = this.starHomeCenter.z - nz * 21.0;
           const vn = star.velocity.x * nx + star.velocity.z * nz;
           if (vn < 0) {
             star.velocity.x -= 1.8 * vn * nx;
@@ -1163,8 +1163,8 @@ class RainLand {
           const nz = ldz / lDist;
           star.position.x = -8.0 + nx * 1.35;
           star.position.z = 8.0 + nz * 1.35;
-          star.velocity.x = nx * 10.0;
-          star.velocity.z = nz * 10.0;
+          star.velocity.x = nx * 8.5;
+          star.velocity.z = nz * 8.5;
         }
 
         if (star.position.y <= groundY) {

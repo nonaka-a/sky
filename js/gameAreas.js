@@ -751,13 +751,20 @@ Object.assign(MaimaiGame.prototype, {
     this.isShopAsking = false;
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
+    this.isWhiteMagicAsking = false;
     this.isTouchingRainCloud = false;
     this.isTouchingRainExit = false;
     this.isTouchingWhite = false;
+    this.isTouchingRainStar = false;
+    this.isTouchingRainHeart = false;
     this.whiteTalk.active = false;
     this.whiteTalk.index = 0;
-    if (this.rainLand && this.rainLand.whiteBuddy) {
-      this.rainLand.whiteBuddy.reset();
+    this.rainStarTalk.active = false;
+    this.rainStarTalk.index = 0;
+    this.rainHeartTalk.active = false;
+    this.rainHeartTalk.index = 0;
+    if (this.rainLand) {
+      this.rainLand.resetBuddies();
     }
     this.ui.hideDialogue();
     this.ui.setRespawnFlash(true);
@@ -802,12 +809,23 @@ Object.assign(MaimaiGame.prototype, {
     this.giantIntro.active = false;
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
+    this.isWhiteMagicAsking = false;
     this.isTouchingRainExit = false;
     this.isTouchingWhite = false;
+    this.isTouchingRainStar = false;
+    this.isTouchingRainHeart = false;
     this.whiteTalk.active = false;
     this.whiteTalk.index = 0;
-    if (this.rainLand && this.rainLand.whiteBuddy) {
-      this.rainLand.whiteBuddy.setTalking(false);
+    this.rainStarTalk.active = false;
+    this.rainStarTalk.index = 0;
+    this.rainHeartTalk.active = false;
+    this.rainHeartTalk.index = 0;
+    if (this.rainLand) {
+      this.rainLand.heartTalking = false;
+      this.rainLand.starTalking = false;
+      if (this.rainLand.whiteBuddy) {
+        this.rainLand.whiteBuddy.setTalking(false);
+      }
     }
     this.ui.hideDialogue();
     this.ui.setRespawnFlash(true);

@@ -35,6 +35,10 @@ class RainLand {
     this._hasPrevPartner = false;
     this._ambientRippleTimer = 0;
 
+    this.heartTalking = false;
+    this.starTalking = false;
+    this.starWaitTimer = 0.05;
+
     this._tmpNormal = new THREE.Vector3(0, 1, 0);
 
     this.coinGeo = new THREE.OctahedronGeometry(0.58, 0);
@@ -59,6 +63,7 @@ class RainLand {
     this._buildExitLightPillar();
     this._buildScatteredLandmarks();
     this._buildWhiteMaimai();
+    this._buildHeartAndStarBuddies();
     this._buildCoins();
     this._buildWaterEffects();
     this._buildRainSystem();
@@ -118,6 +123,49 @@ class RainLand {
     return refl;
   }
 
+  _createBuddyReflection(sourceGroup, opacity = 0.30) {
+    const refl = sourceGroup.clone(true);
+    refl.renderOrder = -2;
+    refl.traverse((child) => {
+      if (child.isMesh && child.material) {
+        if (child.material.side === THREE.BackSide) {
+          child.visible = false;
+          return;
+        }
+        const mat = new THREE.MeshBasicMaterial({
+          color: child.material.color ? child.material.color.getHex() : 0xffffff,
+          map: child.material.map || null,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+          depthTest: true,
+          side: THREE.BackSide,
+          stencilWrite: true,
+          stencilRef: 1,
+          stencilFunc: THREE.EqualStencilFunc
+        });
+        child.material = mat;
+        child.renderOrder = -2;
+      }
+    });
+    this.scene.add(refl);
+    return refl;
+  }
+
+  _syncReflectionTree(sourceObj, targetObj) {
+    const count = Math.min(sourceObj.children.length, targetObj.children.length);
+    for (let i = 0; i < count; i++) {
+      const src = sourceObj.children[i];
+      const dst = targetObj.children[i];
+      dst.position.copy(src.position);
+      dst.rotation.copy(src.rotation);
+      dst.scale.copy(src.scale);
+      if (src.children.length > 0 && dst.children.length > 0) {
+        this._syncReflectionTree(src, dst);
+      }
+    }
+  }
+
   _createGlowTexture(innerRgba, midRgba) {
     const canvas = document.createElement('canvas');
     canvas.width = 64;
@@ -140,18 +188,15 @@ class RainLand {
     canvas.height = 1024;
     const ctx = canvas.getContext('2d');
 
-    // 深い夜色の水底
     ctx.fillStyle = '#0f1a30';
     ctx.fillRect(0, 0, 1024, 1024);
 
-    // 水底に眠る古代の幾何学ライン・魔方陣（かすかなシアン・ミント光）
     const cx = 512;
     const cy = 512;
 
     ctx.strokeStyle = 'rgba(74, 168, 204, 0.18)';
     ctx.lineWidth = 3;
 
-    // 大小の同心円（中心付近に小円を2つ追加して収束先を作成）
     const circleRadii = [32, 52, 140, 260, 380, 480];
     for (const r of circleRadii) {
       ctx.beginPath();
@@ -159,13 +204,11 @@ class RainLand {
       ctx.stroke();
     }
 
-    // 中心の円盤状コア
     ctx.fillStyle = 'rgba(110, 224, 218, 0.14)';
     ctx.beginPath();
     ctx.arc(cx, cy, 32, 0, Math.PI * 2);
     ctx.fill();
 
-    // 放射状のライン（中心の小円 r=52 から外周 r=480 まで綺麗に接続）
     const innerRadius = 52;
     const outerRadius = 480;
     for (let i = 0; i < 16; i++) {
@@ -176,7 +219,6 @@ class RainLand {
       ctx.stroke();
     }
 
-    // 内側の幾何学スター
     ctx.strokeStyle = 'rgba(110, 224, 218, 0.22)';
     ctx.lineWidth = 2.5;
     for (let i = 0; i < 8; i++) {
@@ -188,7 +230,6 @@ class RainLand {
       ctx.stroke();
     }
 
-    // 中心と各所の柔らかな光溜まり
     const spots = [
       [cx, cy, 90],
       [320, 340, 75],
@@ -317,7 +358,6 @@ class RainLand {
       }
     }
 
-    // 水底プレート（発光古代ルーン文様）
     const floorGeo = new THREE.BufferGeometry();
     floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(floorPositions, 3));
     floorGeo.setAttribute('uv', new THREE.Float32BufferAttribute(floorUvs, 2));
@@ -336,7 +376,6 @@ class RainLand {
     floorMesh.renderOrder = -4;
     this.scene.add(floorMesh);
 
-    // 水面（フレネル水鏡シェーダー：浅い角度ほど淡く空を反射し、真下は深い紺色に透き通る）
     const waterGeo = new THREE.BufferGeometry();
     waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3));
     waterGeo.setIndex(indices);
@@ -369,7 +408,6 @@ class RainLand {
 
         void main() {
           vec3 viewDir = normalize(cameraPosition - vWorldPos);
-          // 上向き法線 (0, 1, 0) とのフレネル計算
           float fresnel = 1.0 - clamp(dot(viewDir, vec3(0.0, 1.0, 0.0)), 0.0, 1.0);
           fresnel = pow(fresnel, 2.8);
 
@@ -383,7 +421,6 @@ class RainLand {
     waterMesh.renderOrder = -3;
     this.scene.add(waterMesh);
 
-    // 外周の雲の縁
     const puffGeo = new THREE.SphereGeometry(1, 12, 10);
     const rimCloudLightMat = new THREE.MeshToonMaterial({ color: 0x8fc5f4 });
     const rimCloudMidMat = new THREE.MeshToonMaterial({ color: 0x4e8fd4 });
@@ -446,7 +483,6 @@ class RainLand {
     addInstancedPuffs(midInstances, rimCloudMidMat);
     addInstancedPuffs(darkInstances, rimCloudDarkMat);
 
-    // 縁の雲の水面鏡像
     const halfDomeGeo = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
     const addRimReflections = (items, colorHex) => {
       if (items.length === 0) return;
@@ -559,7 +595,6 @@ class RainLand {
     this.exitLightGroup.add(innerBeam);
     this.exitInnerBeamMat = innerBeamMat;
 
-    // 光の柱の水面鏡像
     const reflOuterMat = new THREE.MeshBasicMaterial({
       color: 0xb9efff,
       transparent: true,
@@ -611,7 +646,6 @@ class RainLand {
     poolGlow.position.y = this.waterY + 0.02;
     this.exitLightGroup.add(poolGlow);
 
-    // 水面に広がる静かな呼吸の光リング（二重構造）
     this.exitRingMat = new THREE.MeshBasicMaterial({
       color: 0xc9f4ff,
       transparent: true,
@@ -937,6 +971,34 @@ class RainLand {
     this._syncWhiteBuddyReflection();
   }
 
+  _buildHeartAndStarBuddies() {
+    // ハートちゃん：南西の島 (-115, 74) のあずまや軒先で雨を眺めて飛んでいる
+    const swIslandTopY = 2.3 - 0.35;
+    this.heartEavePos = new THREE.Vector3(-111.3, swIslandTopY + 1.85, 71.3);
+    this.heartViewYaw = Math.atan2(1, -1); // 軒先から雨の広がる北東方向を眺める向き
+    this.heartBuddy = new HeartBuddy(this.heartEavePos);
+    this.heartBuddy.radiusX = 0.28;
+    this.heartBuddy.radiusZ = 0.24;
+    this.heartBuddy.speed = 0.95;
+    this.heartBuddy.group.rotation.y = this.heartViewYaw;
+    this.scene.add(this.heartBuddy.group);
+
+    this.heartBuddyRefl = this._createBuddyReflection(this.heartBuddy.group, 0.28);
+    this._syncHeartBuddyReflection();
+
+    // スターくん：中央付近の水面の上を大きく素早く飛び跳ねている
+    this.starHomeCenter = new THREE.Vector3(0, 0, -2.0);
+    this.starStartPos = new THREE.Vector3(0, this.floorY + 0.64, -2.0);
+    this.starBuddy = new StarBuddy(this.starStartPos);
+    this.starBuddy.isGrounded = true;
+    this.starBuddy.facingYaw = 0.7;
+    this.scene.add(this.starBuddy.group);
+    this.scene.add(this.starBuddy.dropShadow);
+
+    this.starBuddyRefl = this._createBuddyReflection(this.starBuddy.group, 0.32);
+    this._syncStarBuddyReflection();
+  }
+
   _syncWhiteBuddyReflection() {
     if (!this.whiteBuddy || !this.whiteBuddyRefl) return;
     const gp = this.whiteBuddy.group.position;
@@ -946,6 +1008,218 @@ class RainLand {
     if (this.whiteBuddyReflPivot && this.whiteBuddy.bodyPivot) {
       this.whiteBuddyReflPivot.scale.copy(this.whiteBuddy.bodyPivot.scale);
     }
+  }
+
+  _syncHeartBuddyReflection() {
+    if (!this.heartBuddy || !this.heartBuddyRefl) return;
+    const gp = this.heartBuddy.group.position;
+    const sc = this.heartBuddy.group.scale;
+    this.heartBuddyRefl.position.set(gp.x, -gp.y, gp.z);
+    this.heartBuddyRefl.rotation.copy(this.heartBuddy.group.rotation);
+    this.heartBuddyRefl.scale.set(sc.x, -sc.y, sc.z);
+    this._syncReflectionTree(this.heartBuddy.group, this.heartBuddyRefl);
+  }
+
+  _syncStarBuddyReflection() {
+    if (!this.starBuddy || !this.starBuddyRefl) return;
+    const gp = this.starBuddy.group.position;
+    this.starBuddyRefl.position.set(gp.x, -gp.y, gp.z);
+    this.starBuddyRefl.rotation.copy(this.starBuddy.group.rotation);
+    this.starBuddyRefl.scale.set(1, -1, 1);
+    this._syncReflectionTree(this.starBuddy.group, this.starBuddyRefl);
+  }
+
+  resetBuddies() {
+    this.heartTalking = false;
+    this.starTalking = false;
+    this.starWaitTimer = 0.05;
+
+    if (this.whiteBuddy) {
+      this.whiteBuddy.reset();
+      this._syncWhiteBuddyReflection();
+    }
+    if (this.heartBuddy && this.heartEavePos) {
+      this.heartBuddy.anchorPos.copy(this.heartEavePos);
+      this.heartBuddy.group.position.copy(this.heartEavePos);
+      this.heartBuddy.group.rotation.y = this.heartViewYaw;
+      this.heartBuddy.setExpression('normal');
+      this._syncHeartBuddyReflection();
+    }
+    if (this.starBuddy && this.starStartPos) {
+      this.starBuddy.reset();
+      this.starBuddy.position.copy(this.starStartPos);
+      this.starBuddy.isGrounded = true;
+      this.starBuddy.facingYaw = 0.7;
+      this.starBuddy.group.position.copy(this.starStartPos);
+      this.starBuddy.group.rotation.y = this.starBuddy.facingYaw;
+      this._syncStarBuddyReflection();
+    }
+  }
+
+  _updateRainHeart(dt, playerPos) {
+    if (!this.heartBuddy) return;
+    const curYaw = this.heartBuddy.group.rotation.y;
+
+    this.heartBuddy.update(this.time, dt, playerPos);
+
+    let targetYaw = this.heartViewYaw;
+    if (this.heartTalking && playerPos) {
+      targetYaw = Math.atan2(
+        playerPos.x - this.heartBuddy.group.position.x,
+        playerPos.z - this.heartBuddy.group.position.z
+      );
+      this.heartBuddy.setExpression('happy', 0.4);
+    }
+
+    const diff = Math.atan2(Math.sin(targetYaw - curYaw), Math.cos(targetYaw - curYaw));
+    this.heartBuddy.group.rotation.y = curYaw + diff * Math.min(1, dt * 7.5);
+    this._syncHeartBuddyReflection();
+  }
+
+  _updateRainStar(dt, playerPos) {
+    if (!this.starBuddy) return;
+    const star = this.starBuddy;
+    const groundY = this.floorY + star.radius;
+
+    if (this.starTalking) {
+      const decay = Math.exp(-16.0 * dt);
+      star.velocity.x *= decay;
+      star.velocity.z *= decay;
+
+      if (!star.isGrounded) {
+        star.velocity.y = Math.max(star.velocity.y - 30.0 * dt, -24.0);
+        star.position.addScaledVector(star.velocity, dt);
+        if (star.position.y <= groundY) {
+          star.position.y = groundY;
+          star.velocity.y = 0;
+          star.isGrounded = true;
+          star.triggerSquash(0.72);
+          this._spawnRipple(star.position.x, star.position.z, 2.8, 0.78, 0.72);
+          this._spawnSplashBurst(star.position.x, star.position.z);
+        }
+      }
+
+      if (playerPos) {
+        const lookYaw = Math.atan2(playerPos.x - star.position.x, playerPos.z - star.position.z);
+        const diff = Math.atan2(Math.sin(lookYaw - star.facingYaw), Math.cos(lookYaw - star.facingYaw));
+        star.facingYaw += diff * Math.min(1, dt * 10.0);
+      }
+      star.setExpression('happy', 0.3);
+    } else {
+      if (star.isGrounded) {
+        const decay = Math.exp(-18.0 * dt);
+        star.velocity.x *= decay;
+        star.velocity.z *= decay;
+
+        this.starWaitTimer -= dt;
+        if (this.starWaitTimer <= 0) {
+          this.starWaitTimer = 0.02 + Math.random() * 0.06;
+
+          const dxCenter = this.starHomeCenter.x - star.position.x;
+          const dzCenter = this.starHomeCenter.z - star.position.z;
+          const distCenter = Math.hypot(dxCenter, dzCenter);
+
+          let nextYaw;
+          if (distCenter > 24.0) {
+            nextYaw = Math.atan2(dxCenter, dzCenter) + (Math.random() - 0.5) * 0.9;
+          } else {
+            nextYaw = star.facingYaw + (Math.random() - 0.5) * 2.5;
+          }
+
+          const horizSpeed = 11.2 + Math.random() * 4.8;
+          const jumpVy = 13.8 + Math.random() * 4.4;
+
+          star.facingYaw = nextYaw;
+          star.velocity.set(Math.sin(nextYaw) * horizSpeed, jumpVy, Math.cos(nextYaw) * horizSpeed);
+          star.isGrounded = false;
+          star.triggerSquash(1.42);
+          star.setExpression('jump', 0.45);
+        }
+      } else {
+        star.velocity.y = Math.max(star.velocity.y - 29.0 * dt, -24.0);
+        star.position.addScaledVector(star.velocity, dt);
+
+        // ランタン柱や脱出光柱・外周に寄りすぎたら内側へ跳ね返す
+        const distCenter = Math.hypot(star.position.x - this.starHomeCenter.x, star.position.z - this.starHomeCenter.z);
+        if (distCenter > 29.0) {
+          const nx = (this.starHomeCenter.x - star.position.x) / distCenter;
+          const nz = (this.starHomeCenter.z - star.position.z) / distCenter;
+          star.position.x = this.starHomeCenter.x - nx * 29.0;
+          star.position.z = this.starHomeCenter.z - nz * 29.0;
+          const vn = star.velocity.x * nx + star.velocity.z * nz;
+          if (vn < 0) {
+            star.velocity.x -= 1.8 * vn * nx;
+            star.velocity.z -= 1.8 * vn * nz;
+            star.facingYaw = Math.atan2(star.velocity.x, star.velocity.z);
+          }
+        }
+
+        // ランタン (-8, 8) との簡易衝突回避
+        const ldx = star.position.x - (-8.0);
+        const ldz = star.position.z - 8.0;
+        const lDist = Math.hypot(ldx, ldz);
+        if (lDist < 1.35 && lDist > 0.001) {
+          const nx = ldx / lDist;
+          const nz = ldz / lDist;
+          star.position.x = -8.0 + nx * 1.35;
+          star.position.z = 8.0 + nz * 1.35;
+          star.velocity.x = nx * 10.0;
+          star.velocity.z = nz * 10.0;
+        }
+
+        if (star.position.y <= groundY) {
+          star.position.y = groundY;
+          star.velocity.y = 0;
+          star.isGrounded = true;
+          star.triggerSquash(0.64);
+          star.setExpression('happy', 0.3);
+          this._spawnRipple(star.position.x, star.position.z, 3.0, 0.8, 0.72);
+          this._spawnSplashBurst(star.position.x, star.position.z);
+        }
+      }
+    }
+
+    const k = 190;
+    const damp = 14;
+    const force = (1.0 - star.squashY) * k - star.squashVel * damp;
+    star.squashVel += force * dt;
+    star.squashY += star.squashVel * dt;
+    star.squashY = THREE.MathUtils.clamp(star.squashY, 0.55, 1.5);
+
+    const xzScale = 1 / Math.sqrt(star.squashY);
+    star.bodyPivot.scale.set(xzScale, star.squashY, xzScale);
+
+    const bottomOffset = (star.squashY - 1.0) * star.radius * 0.6;
+    star.group.position.set(star.position.x, star.position.y + bottomOffset, star.position.z);
+    star.group.rotation.y = star.facingYaw;
+
+    if (star.exprTimer > 0) {
+      star.exprTimer -= dt;
+      if (star.exprTimer <= 0) {
+        star.setExpression('normal');
+      }
+    }
+
+    star.blinkTimer -= dt;
+    if (star.blinkTimer <= 0) {
+      star.isBlinking = !star.isBlinking;
+      star.blinkTimer = star.isBlinking ? 0.11 : (2.1 + Math.random() * 2.5);
+      star._drawTexture(star.expression, star.isBlinking);
+    }
+
+    const distH = Math.max(0, star.position.y - star.radius - this.floorY);
+    if (distH < 18) {
+      star.dropShadow.visible = true;
+      star.dropShadow.position.set(star.position.x, this.floorY + 0.04, star.position.z);
+      star.dropShadow.rotation.x = -Math.PI / 2;
+      const sc = Math.max(0.35, 1.0 - distH * 0.045);
+      star.dropShadow.scale.set(sc, sc, 1);
+      star.dropShadow.material.opacity = Math.max(0.04, 0.28 - distH * 0.015);
+    } else {
+      star.dropShadow.visible = false;
+    }
+
+    this._syncStarBuddyReflection();
   }
 
   _buildCoins() {
@@ -1071,7 +1345,6 @@ class RainLand {
       });
     }
 
-    // 水面すれすれの薄い光霧（靄）レイヤー（1枚の円盤メッシュ、プレイヤーに追従）
     this.mistUniforms = {
       uTime: { value: 0 },
       uMistColor: { value: new THREE.Color(0xbfe6f5) }
@@ -1106,10 +1379,8 @@ class RainLand {
           float d = length(c) * 2.0;
           if (d >= 1.0) discard;
 
-          // 外周に向かって柔らかくフェードアウト
           float edgeFade = smoothstep(1.0, 0.25, d);
 
-          // 水面を静かに漂う波状のもやの揺らめき
           vec2 p = vWorldPos.xz * 0.08;
           float w1 = sin(p.x * 1.8 + uTime * 0.45) * cos(p.y * 1.5 - uTime * 0.35);
           float w2 = sin(p.x * 3.2 - uTime * 0.6) * cos(p.y * 2.8 + uTime * 0.5);
@@ -1153,7 +1424,6 @@ class RainLand {
       positions[idx + 4] = ry - len;
       positions[idx + 5] = rz;
 
-      // 雨粒の上端は暗めの青空カラー、下端（水面付近）はきらめく淡い白水色
       colors[idx] = 0.45;
       colors[idx + 1] = 0.62;
       colors[idx + 2] = 0.85;
@@ -1550,7 +1820,6 @@ class RainLand {
       this.mistUniforms.uTime.value = this.time;
     }
 
-    // 脱出光の柱アニメーション
     if (this.exitRingMat) {
       const pulse = 1.0 + Math.sin(this.time * 1.8) * 0.05;
       this.exitRing.scale.setScalar(pulse);
@@ -1576,7 +1845,6 @@ class RainLand {
       d.mesh.rotation.y = this.time * 2.0;
     }
 
-    // 周囲の雨粒波紋（ランダム位置で静かに広がる・脱出光ポイント内は除外）
     this._ambientRippleTimer += dt;
     if (this._ambientRippleTimer >= 0.085) {
       this._ambientRippleTimer = 0;
@@ -1588,7 +1856,6 @@ class RainLand {
       }
     }
 
-    // プレイヤー・仲間の水場歩行波紋＆水しぶき
     this._hasPrevLocal = this._checkWalkerInWater(
       playerPos,
       this._prevLocalPos,
@@ -1634,7 +1901,6 @@ class RainLand {
       }
     }
 
-    // プレイヤー周辺に降る雨（光ポイント半径内は雨が降らない）
     const posArr = this.rainGeo.attributes.position.array;
     const half = this.rainBoxHalf;
     const spanXZ = half * 2;
@@ -1677,6 +1943,8 @@ class RainLand {
       this.whiteBuddy.update(this.time, dt, playerPos);
       this._syncWhiteBuddyReflection();
     }
+    this._updateRainHeart(dt, playerPos);
+    this._updateRainStar(dt, playerPos);
 
     let gotSky = 0;
     gotSky += this._updateCoinList(

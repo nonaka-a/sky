@@ -2519,3 +2519,8 @@ button {
   color: #fff6c9;
   box-shadow: 0 7px 16px rgba(59, 49, 138, 0.34);
 }
+
+.dialogue-keyword-green {
+  color: #1fa35b;
+  font-weight: 900;
+}

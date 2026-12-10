@@ -59,19 +59,38 @@ class MaimaiGame {
     this.isTouchingPink = false;
     this.isTouchingTransparent = false;
     this.isTouchingWhite = false;
+    this.isTouchingRainStar = false;
+    this.isTouchingRainHeart = false;
     this.isTouchingRainCloud = false;
     this.isTouchingRainExit = false;
     this.isStarAsking = false;
     this.isPinkAsking = false;
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
+    this.isWhiteMagicAsking = false;
     this.pinkDialogueIndex = 0;
     this.whiteTalk = {
       active: false,
       lines: [
-        'おや、あかまいまい。こんなところで会うとわのぉ。',
-        'ここはレインランド、ずーっと雨がふりつづける静かなばしょじゃ。',
-        'わしはここが好きでの。よく景色をながめにくるんじゃよ'
+        'おや、あかまいまい。\nこんなところで会うとわのぉ。',
+        'ここはレインランド、ずーっと雨が\nふりつづける静かなばしょじゃ。',
+        'わしはここが好きでの。\nよく景色をながめにくるんじゃよ'
+      ],
+      index: 0
+    };
+    this.rainStarTalk = {
+      active: false,
+      lines: [
+        'しろまいまいには会った？',
+        'もし、しろまいまいに\n何かおしえてもらいたかったら、\nおしゃべりを使うといいよ'
+      ],
+      index: 0
+    };
+    this.rainHeartTalk = {
+      active: false,
+      lines: [
+        'しろまいまいって、\nだいまほうつかいなんだってね',
+        'わたしも[[まほうのほうき]]の使い方\nきいてみようかなぁ'
       ],
       index: 0
     };
@@ -236,16 +255,23 @@ class MaimaiGame {
     this.isTouchingPink = false;
     this.isTouchingTransparent = false;
     this.isTouchingWhite = false;
+    this.isTouchingRainStar = false;
+    this.isTouchingRainHeart = false;
     this.isTouchingRainCloud = false;
     this.isTouchingRainExit = false;
     this.isPinkAsking = false;
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
+    this.isWhiteMagicAsking = false;
     this.pinkDialogueIndex = 0;
     this.whiteTalk.active = false;
     this.whiteTalk.index = 0;
-    if (this.rainLand && this.rainLand.whiteBuddy) {
-      this.rainLand.whiteBuddy.reset();
+    this.rainStarTalk.active = false;
+    this.rainStarTalk.index = 0;
+    this.rainHeartTalk.active = false;
+    this.rainHeartTalk.index = 0;
+    if (this.rainLand) {
+      this.rainLand.resetBuddies();
     }
 
     const isYellow = mode === 'guest';
@@ -312,17 +338,24 @@ class MaimaiGame {
     this.isTouchingPink = false;
     this.isTouchingTransparent = false;
     this.isTouchingWhite = false;
+    this.isTouchingRainStar = false;
+    this.isTouchingRainHeart = false;
     this.isTouchingRainCloud = false;
     this.isTouchingRainExit = false;
     this.isStarAsking = false;
     this.isPinkAsking = false;
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
+    this.isWhiteMagicAsking = false;
     this.pinkDialogueIndex = 0;
     this.whiteTalk.active = false;
     this.whiteTalk.index = 0;
-    if (this.rainLand && this.rainLand.whiteBuddy) {
-      this.rainLand.whiteBuddy.reset();
+    this.rainStarTalk.active = false;
+    this.rainStarTalk.index = 0;
+    this.rainHeartTalk.active = false;
+    this.rainHeartTalk.index = 0;
+    if (this.rainLand) {
+      this.rainLand.resetBuddies();
     }
     this.isAtShopCounter = false;
     this.wingsDesired = false;
@@ -462,9 +495,12 @@ class MaimaiGame {
         this.isPinkAsking ||
         this.isRainCloudAsking ||
         this.isRainExitAsking ||
+        this.isWhiteMagicAsking ||
         this.isGiantRedAsking ||
         this.giantRaceResultTalk.active ||
-        this.whiteTalk.active
+        this.whiteTalk.active ||
+        this.rainStarTalk.active ||
+        this.rainHeartTalk.active
     );
     this.physics.updateCooldowns(dt);
     if (this.areaPortalCooldown > 0) this.areaPortalCooldown -= dt;
@@ -876,7 +912,8 @@ class MaimaiGame {
 
     const isTalkLocked =
       (this.currentArea === 'giant_island' && this.giantRaceResultTalk.active) ||
-      (this.currentArea === 'rain_land' && this.whiteTalk.active);
+      (this.currentArea === 'rain_land' &&
+        (this.whiteTalk.active || this.rainStarTalk.active || this.rainHeartTalk.active));
     const rawMove = this.controls.getMoveVector();
     const move = isTalkLocked ? { x: 0, y: 0 } : rawMove;
     const inputMag = isTalkLocked ? 0 : Math.min(1, Math.hypot(move.x, move.y));
@@ -1117,6 +1154,15 @@ class MaimaiGame {
         }, 240);
       }
 
+      const anyRainTalkBusy =
+        this.whiteTalk.active ||
+        this.rainStarTalk.active ||
+        this.rainHeartTalk.active ||
+        this.isWhiteMagicAsking ||
+        this.isRainExitAsking ||
+        this.isRespawning ||
+        this.isAreaTransitioning;
+
       const whiteBuddy = this.rainLand.whiteBuddy;
       if (whiteBuddy) {
         const distWhite = this.player.position.distanceTo(whiteBuddy.group.position);
@@ -1124,32 +1170,49 @@ class MaimaiGame {
           (rainCollisionRes && rainCollisionRes.touchedWhite) ||
           distWhite <= whiteBuddy.radius + this.player.radius + 0.55;
 
-        if (
-          touchedWhite &&
-          !this.isTouchingWhite &&
-          !this.whiteTalk.active &&
-          !this.isRainExitAsking &&
-          !this.isRespawning &&
-          !this.isAreaTransitioning
-        ) {
+        if (touchedWhite && !this.isTouchingWhite && !anyRainTalkBusy) {
           this.isTouchingWhite = true;
-          this.whiteTalk.active = true;
-          this.whiteTalk.index = 0;
           whiteBuddy.setTalking(true);
           whiteBuddy.setExpression('happy', 6.0);
           this.player.setExpression('happy', 1.4);
           this.sound.playHeartGreet();
-          this.ui.showDialogue(
-            this.whiteTalk.lines[0],
-            0,
-            'white',
-            false,
-            'うん',
-            'またこんど',
-            true
-          );
+
+          const hasBroomKeyword =
+            typeof this.player.chatText === 'string' &&
+            this.player.chatText.includes('まほうのほうき');
+
+          if (hasBroomKeyword) {
+            this.isWhiteMagicAsking = true;
+            this.ui.showDialogue(
+              'ん？まほうのほうきを\n使えるようになりたいのか？',
+              0,
+              'white',
+              true,
+              'うん',
+              'またこんど',
+              false
+            );
+          } else {
+            this.whiteTalk.active = true;
+            this.whiteTalk.index = 0;
+            this.ui.showDialogue(
+              this.whiteTalk.lines[0],
+              0,
+              'white',
+              false,
+              'うん',
+              'またこんど',
+              true
+            );
+          }
         } else if (this.isTouchingWhite && distWhite > whiteBuddy.radius + this.player.radius + 3.0) {
           this.isTouchingWhite = false;
+          if (this.isWhiteMagicAsking) {
+            this.isWhiteMagicAsking = false;
+            whiteBuddy.setTalking(false);
+            whiteBuddy.setExpression('normal');
+            this.ui.hideDialogue();
+          }
           if (this.whiteTalk.active) {
             this.whiteTalk.active = false;
             this.whiteTalk.index = 0;
@@ -1160,6 +1223,59 @@ class MaimaiGame {
         }
       }
 
+      const rainStar = this.rainLand.starBuddy;
+      if (rainStar) {
+        const distStar = this.player.position.distanceTo(rainStar.position);
+        const touchStarRange = rainStar.radius + this.player.radius + 0.9;
+        if (distStar <= touchStarRange && !this.isTouchingRainStar && !anyRainTalkBusy) {
+          this.isTouchingRainStar = true;
+          this.rainStarTalk.active = true;
+          this.rainStarTalk.index = 0;
+          this.rainLand.starTalking = true;
+          this.player.setExpression('happy', 1.2);
+          this.sound.playStarGreet();
+          this.ui.showDialogue(
+            this.rainStarTalk.lines[0],
+            0,
+            'star',
+            false,
+            'うん',
+            'またこんど',
+            true
+          );
+        } else if (
+          this.isTouchingRainStar &&
+          !this.rainStarTalk.active &&
+          distStar > rainStar.radius + this.player.radius + 3.2
+        ) {
+          this.isTouchingRainStar = false;
+        }
+      }
+
+      const rainHeart = this.rainLand.heartBuddy;
+      if (rainHeart) {
+        const distHeart = this.player.position.distanceTo(rainHeart.group.position);
+        if (distHeart <= 2.5 && !this.isTouchingRainHeart && !anyRainTalkBusy) {
+          this.isTouchingRainHeart = true;
+          this.rainHeartTalk.active = true;
+          this.rainHeartTalk.index = 0;
+          this.rainLand.heartTalking = true;
+          this.player.setExpression('happy', 1.2);
+          this.sound.playHeartGreet();
+          this.ui.showDialogue(
+            this.rainHeartTalk.lines[0],
+            0,
+            'heart',
+            false,
+            'うん',
+            'またこんど',
+            true
+          );
+        } else if (this.isTouchingRainHeart && !this.rainHeartTalk.active && distHeart > 4.2) {
+          this.isTouchingRainHeart = false;
+        }
+      }
+
       const inLight =
         !this.isRespawning &&
         !this.isAreaTransitioning &&
@@ -1167,7 +1283,7 @@ class MaimaiGame {
         this.rainLand.isPlayerInExitLight(this.player.position);
 
       if (inLight) {
-        if (!this.isTouchingRainExit) {
+        if (!this.isTouchingRainExit && !this.whiteTalk.active && !this.rainStarTalk.active && !this.rainHeartTalk.active) {
           this.isTouchingRainExit = true;
           this.isRainExitAsking = true;
           this.sound.playClick();

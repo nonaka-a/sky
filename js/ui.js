@@ -348,6 +348,11 @@ class UIManager {
         game.acceptRainLandExit();
         return;
       }
+      if (game.isWhiteMagicAsking) {
+        game.sound.playClick();
+        game.acceptWhiteBroom();
+        return;
+      }
       if (game.isGiantRedAsking && game.giantRedTalkPhase === 2) {
         game.sound.playClick();
         game.acceptGiantRace();
@@ -381,6 +386,11 @@ class UIManager {
       if (game.isRainExitAsking) {
         game.sound.playClick();
         game.declineRainLandExit();
+        return;
+      }
+      if (game.isWhiteMagicAsking) {
+        game.sound.playClick();
+        game.declineWhiteBroom();
         return;
       }
       if (game.isGiantRedAsking && game.giantRedTalkPhase === 2) {
@@ -1001,7 +1011,23 @@ class UIManager {
       this.dialogueAvatarWhite.classList.toggle('hidden', !isWhite);
     }
 
-    this.dialogueText.textContent = message;
+    this.dialogueText.textContent = '';
+    if (typeof message === 'string' && message.includes('[[')) {
+      const parts = message.split(/(\[\[[^\]]+\]\])/g);
+      for (const part of parts) {
+        if (part.startsWith('[[') && part.endsWith(']]')) {
+          const span = document.createElement('span');
+          span.className = 'dialogue-keyword-green';
+          span.textContent = part.slice(2, -2);
+          this.dialogueText.appendChild(span);
+        } else if (part) {
+          this.dialogueText.appendChild(document.createTextNode(part));
+        }
+      }
+    } else {
+      this.dialogueText.textContent = message;
+    }
+
     this.btnDialogueYes.textContent = yesText;
     this.btnDialogueNo.textContent = noText;
     this.dialogueChoices.classList.toggle('hidden', !showChoices);

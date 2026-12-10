@@ -306,6 +306,60 @@ Object.assign(MaimaiGame.prototype, {
       }
       return;
     }
+    if (this.rainStarTalk && this.rainStarTalk.active) {
+      this.sound.playClick();
+      const nextIndex = this.rainStarTalk.index + 1;
+      if (nextIndex < this.rainStarTalk.lines.length) {
+        this.rainStarTalk.index = nextIndex;
+        this.ui.showDialogue(
+          this.rainStarTalk.lines[nextIndex],
+          0,
+          'star',
+          false,
+          'うん',
+          'またこんど',
+          true
+        );
+      } else {
+        this.rainStarTalk.active = false;
+        this.rainStarTalk.index = 0;
+        if (this.rainLand) {
+          this.rainLand.starTalking = false;
+          if (this.rainLand.starBuddy) {
+            this.rainLand.starBuddy.setExpression('normal');
+          }
+        }
+        this.ui.hideDialogue();
+      }
+      return;
+    }
+    if (this.rainHeartTalk && this.rainHeartTalk.active) {
+      this.sound.playClick();
+      const nextIndex = this.rainHeartTalk.index + 1;
+      if (nextIndex < this.rainHeartTalk.lines.length) {
+        this.rainHeartTalk.index = nextIndex;
+        this.ui.showDialogue(
+          this.rainHeartTalk.lines[nextIndex],
+          0,
+          'heart',
+          false,
+          'うん',
+          'またこんど',
+          true
+        );
+      } else {
+        this.rainHeartTalk.active = false;
+        this.rainHeartTalk.index = 0;
+        if (this.rainLand) {
+          this.rainLand.heartTalking = false;
+          if (this.rainLand.heartBuddy) {
+            this.rainLand.heartBuddy.setExpression('normal');
+          }
+        }
+        this.ui.hideDialogue();
+      }
+      return;
+    }
     if (this.giantRaceResultTalk.active) {
       this.sound.playClick();
       const nextIndex = this.giantRaceResultTalk.index + 1;
@@ -390,6 +444,30 @@ Object.assign(MaimaiGame.prototype, {
 
   declineRainLandExit() {
     this.isRainExitAsking = false;
+    this.ui.hideDialogue();
+  },
+
+  acceptWhiteBroom() {
+    if (!this.isWhiteMagicAsking) return;
+    this.isWhiteMagicAsking = false;
+    if (this.rainLand && this.rainLand.whiteBuddy) {
+      this.rainLand.whiteBuddy.setTalking(false);
+      this.rainLand.whiteBuddy.setExpression('happy', 2.5);
+    }
+    this.ui.showDialogue(
+      'そうかそうか！\nそれじゃあ、またあとで教えるかのぉ',
+      3.5,
+      'white',
+      false
+    );
+  },
+
+  declineWhiteBroom() {
+    this.isWhiteMagicAsking = false;
+    if (this.rainLand && this.rainLand.whiteBuddy) {
+      this.rainLand.whiteBuddy.setTalking(false);
+      this.rainLand.whiteBuddy.setExpression('normal');
+    }
     this.ui.hideDialogue();
   },
 

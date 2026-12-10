@@ -291,6 +291,10 @@ Object.assign(MaimaiGame.prototype, {
     this.sound.playRespawn();
 
     const hasValidResult = typeof finalRank === 'number' && finalRank >= 1 && finalRank <= 6;
+    if (finalRank === 1) {
+      this.ownedItems.giant_race_won = true;
+      this._saveOwnedItems();
+    }
 
     setTimeout(() => {
       this.currentArea = 'giant_island';

@@ -2048,16 +2048,27 @@ class MiniMagicalGrandPrix {
       if (r.hitCooldown > 0) r.hitCooldown = Math.max(0, r.hitCooldown - dt);
 
       if (r.finished) {
-        // ゴール後は雲の島付近をゆるやかにホバリング
-        const goalSmp = this.sampleAtS(this.goalS + 10);
-        const angle = this.time * 0.6 + r.gridIdx;
+        // ゴール後は雲の島の上空をゆったりホバリングし、雲に埋もれない高さで周回
+        const goalSmp = this.sampleAtS(this.goalS + 12);
+        const angle = this.time * 0.45 + r.gridIdx * 0.9;
+        const radius = 6.2 + (r.gridIdx % 4) * 2.4;
+        const hoverHeight = 2.4 + (r.gridIdx % 3) * 0.9 + Math.sin(this.time * 2.0 + r.gridIdx) * 0.4;
         this._tmpVec2.set(
-          goalSmp.pos.x + Math.cos(angle) * (6 + r.gridIdx * 1.4),
-          goalSmp.pos.y + Math.sin(this.time * 2 + r.gridIdx) * 0.6,
-          goalSmp.pos.z + Math.sin(angle) * (6 + r.gridIdx * 1.4)
+          goalSmp.pos.x + Math.cos(angle) * radius,
+          goalSmp.pos.y + hoverHeight,
+          goalSmp.pos.z + Math.sin(angle) * radius
         );
         r.pos.lerp(this._tmpVec2, Math.min(1, dt * 2.5));
         r.root.position.copy(r.pos);
+
+        // ゴール後はカメラが回り込む手前方向へ顔を向ける
+        const targetFaceYaw = Math.atan2(goalSmp.T.x, goalSmp.T.z);
+        const diffYaw = Math.atan2(Math.sin(targetFaceYaw - r.yaw), Math.cos(targetFaceYaw - r.yaw));
+        r.yaw += diffYaw * Math.min(1, dt * 4.0);
+        r.pitch = THREE.MathUtils.lerp(r.pitch, 0.05, Math.min(1, dt * 4.0));
+        r.root.rotation.order = 'YXZ';
+        r.root.rotation.y = r.yaw;
+        r.root.rotation.x = r.pitch;
         continue;
       }
 
@@ -2755,23 +2766,36 @@ class MiniMagicalGrandPrix {
     }
 
     if (!this.camDragging) {
-      const targetYaw = this.runState === 'goal_result' ? this.turnYaw + 0.55 : this.turnYaw;
+      // ゴール後は180度回り込んで正面から顔を映す（turnYaw + Math.PI）
+      const targetYaw = this.runState === 'goal_result' ? this.turnYaw + Math.PI - 0.25 : this.turnYaw;
       const diff = Math.atan2(Math.sin(targetYaw - this.camYaw), Math.cos(targetYaw - this.camYaw));
-      this.camYaw += diff * Math.min(1, dt * 4.2);
+      this.camYaw += diff * Math.min(1, dt * (this.runState === 'goal_result' ? 2.4 : 4.2));
 
-      const targetPitch = 0.22 - this.pitchAngle * 0.25;
+      const targetPitch = this.runState === 'goal_result' ? 0.12 : (0.22 - this.pitchAngle * 0.25);
       this.camPitch = THREE.MathUtils.lerp(this.camPitch, targetPitch, Math.min(1, dt * 4.2));
     }
 
-    this._tmpCamTarget.set(player.position.x, player.position.y + 0.7, player.position.z);
+    // ゴール後は右側にリザルトUIが出るため、カメラ注視点をやや左側へシフトしてキャラクター群を綺麗に収める
+    if (this.runState === 'goal_result') {
+      const smp = this.sampleAtS(this.goalS);
+      this._tmpCamTarget.set(
+        player.position.x - smp.B.x * 2.2,
+        player.position.y + 0.4,
+        player.position.z - smp.B.z * 2.2
+      );
+    } else {
+      this._tmpCamTarget.set(player.position.x, player.position.y + 0.7, player.position.z);
+    }
+
     if (dt >= 1.0) {
       camLookTarget.copy(this._tmpCamTarget);
     } else {
       camLookTarget.lerp(this._tmpCamTarget, Math.min(1, dt * 10.0));
     }
 
-    const horizDist = Math.cos(this.camPitch) * this.camDist;
-    const vertDist = Math.sin(this.camPitch) * this.camDist;
+    const currentDist = this.runState === 'goal_result' ? 12.8 : this.camDist;
+    const horizDist = Math.cos(this.camPitch) * currentDist;
+    const vertDist = Math.sin(this.camPitch) * currentDist;
 
     camera.position.set(
       camLookTarget.x - Math.sin(this.camYaw) * horizDist,

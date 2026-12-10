@@ -1834,10 +1834,19 @@ class MaimaiGame {
         this.areaPortalCooldown <= 0 &&
         this.castleInterior.isPlayerInGrandPrixPortal(this.player.position)
       ) {
-        if (!this.ownedItems.magic_broom_cleared) {
+        const hasBroom = !!this.ownedItems.magic_broom_cleared;
+        const hasGiantWin = !!this.ownedItems.giant_race_won;
+
+        if (!hasBroom || !hasGiantWin) {
           this.areaPortalCooldown = 1.6;
           this.sound.playClick();
-          this.ui.showToast('レインランドで まほうのほうきの れんしゅうを クリアすると はいれるよ！', 3.0);
+          if (!hasBroom && !hasGiantWin) {
+            this.ui.showToast('ほうきのれんしゅうクリアと デカまいまいレース1位で はいれるよ！', 3.2);
+          } else if (!hasBroom) {
+            this.ui.showToast('レインランドで まほうのほうきの れんしゅうを クリアすると はいれるよ！', 3.0);
+          } else {
+            this.ui.showToast('デカまいまいレースで 1位をとると はいれるよ！', 3.0);
+          }
         } else {
           this._enterMiniMagicalGrandPrix();
         }

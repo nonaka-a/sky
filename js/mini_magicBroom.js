@@ -185,7 +185,7 @@ class MiniMagicBroom {
     this.totalRings = this.ringDefs.length;
 
     // 輪っか3Dメッシュ作成（緑〜黄金の魔法リング）
-    this.ringRadius = 4.2;
+    this.ringRadius = 6.3;
     const ringGeo = new THREE.TorusGeometry(this.ringRadius, 0.18, 12, 36);
     const innerRingGeo = new THREE.TorusGeometry(this.ringRadius * 0.86, 0.065, 8, 30);
     const discGeo = new THREE.CircleGeometry(this.ringRadius * 0.94, 24);

@@ -888,7 +888,7 @@ class RainLand {
     const islands = [
       { x: -48, z: -42, rx: 10.5, ry: 2.2, rz: 10.0, gazebo: true },
       { x: 96, z: -64, rx: 9.5, ry: 2.0, rz: 9.5, lantern: true },
-      { x: -115, z: 74, rx: 11.0, ry: 2.3, rz: 10.5, gazebo: true },
+      { x: -55, z: 24, rx: 11.0, ry: 2.3, rz: 10.5, gazebo: true },
       { x: 110, z: 108, rx: 10.0, ry: 2.1, rz: 9.5, lantern: true },
       { x: 18, z: -158, rx: 11.5, ry: 2.4, rz: 11.0, gazebo: true },
       { x: -172, z: -92, rx: 9.5, ry: 2.0, rz: 9.5, lantern: true },
@@ -972,9 +972,9 @@ class RainLand {
   }
 
   _buildHeartAndStarBuddies() {
-    // ハートちゃん：南西の島 (-115, 74) のあずまや軒先で雨を眺めて飛んでいる
+    // ハートちゃん：スタート地点近くの島 (-55, 24) のあずまや軒先で雨を眺めて飛んでいる
     const swIslandTopY = 2.3 - 0.35;
-    this.heartEavePos = new THREE.Vector3(-111.3, swIslandTopY + 1.85, 71.3);
+    this.heartEavePos = new THREE.Vector3(-51.3, swIslandTopY + 1.85, 21.3);
     this.heartViewYaw = Math.atan2(1, -1); // 軒先から雨の広がる北東方向を眺める向き
     this.heartBuddy = new HeartBuddy(this.heartEavePos);
     this.heartBuddy.radiusX = 0.28;

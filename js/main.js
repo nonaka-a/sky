@@ -158,6 +158,7 @@ class MaimaiGame {
     this.miniHideSeek = new MiniHideSeek();
     this.miniMagicBroom = new MiniMagicBroom(this.rainLand);
     this.miniMagicalGrandPrix = new MiniMagicalGrandPrix();
+    this.titleLogo3d = new TitleLogo3D(document.getElementById('title-logo-canvas'));
     this.player = new Player(this.scene, { colorTheme: 'red' });
     this.controls = new ControlsManager();
     this.physics = new PhysicsSystem();
@@ -496,7 +497,8 @@ class MaimaiGame {
       }
       this.ui.updateChatBubbles();
     } else if (!this.isPlaying) {
-      this.camYaw += dt * 0.18;
+      this.camYaw += dt * 0.045;
+      this.player.facingYaw = this.camYaw;
       this.world.updateChunks(this.player.position, dt);
       this.world.updateAndCollectCoins(this.player.position, this.player.radius, dt, false);
       const shadowInfo = this.world.getShadowGroundInfo(
@@ -505,7 +507,14 @@ class MaimaiGame {
         this.player.position.z
       );
       this.player.updateVisuals(dt, shadowInfo);
+      this._tmpCutsceneQuat1.setFromAxisAngle(this._tmpAxisY, this.camYaw);
+      this._tmpCutsceneQuat2.setFromAxisAngle(this._tmpAxisX, -0.32);
+      this._tmpCutsceneQuat1.multiply(this._tmpCutsceneQuat2);
+      this.player.rollQuat.copy(this._tmpCutsceneQuat1);
+      this.player.rollHolder.quaternion.copy(this._tmpCutsceneQuat1);
       this._updateCamera(dt);
+      this.titleLogo3d.update(dt);
+      this.titleLogo3d.render();
     }
 
     this.renderer.render(this._getActiveScene(), this.camera);
@@ -1890,9 +1899,10 @@ class MaimaiGame {
   }
 
   _updateCamera(dt) {
+    const targetOffsetY = this.isPlaying ? 0.9 : 1.05;
     this._tmpCamTarget.set(
       this.player.position.x,
-      this.player.position.y + 0.9,
+      this.player.position.y + targetOffsetY,
       this.player.position.z
     );
     this.camLookTarget.lerp(this._tmpCamTarget, Math.min(1, dt * 10));

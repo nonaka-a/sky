@@ -423,77 +423,28 @@
       </button>
     </div>
 
-    <!-- タイトル画面 -->
-    <div id="title-screen" class="overlay-screen">
-      <div class="title-card">
-        <div class="card-inner-frame">
-          <div class="title-emblem" aria-hidden="true">
-            <svg viewBox="0 0 120 44" width="110" height="40">
-              <path d="M26 32c-5.5 0-10-4.2-10-9.4 0-4.6 3.5-8.5 8-9.2C25.5 8.1 30.3 4.5 36 4.5c5.2 0 9.6 3.1 11.4 7.6 1.1-.4 2.3-.6 3.6-.6 5 0 9 3.8 9 8.6 0 6.5-5.3 11.9-12 11.9H26z" fill="#ffffff" stroke="#e9d8e4" stroke-width="2"/>
-              <path d="M94 34c-4.4 0-8-3.4-8-7.6 0-3.7 2.8-6.8 6.4-7.4 1.2-4.2 5-7.2 9.6-7.2 4.2 0 7.7 2.5 9.1 6.1.9-.3 1.9-.5 2.9-.5 4 0 7.2 3.1 7.2 6.9 0 5.3-4.2 9.7-9.6 9.7H94z" fill="#ffffff" stroke="#e9d8e4" stroke-width="2" transform="translate(-8, -2) scale(0.92)"/>
-              <path d="M60 15c-2.5-4.4-9-4.5-11.5-.3-2.2 3.7-.3 8.8 11.5 16.8 11.8-8 13.7-13.1 11.5-16.8C69 10.5 62.5 10.6 60 15z" fill="#ff75a0" stroke="#c93a6b" stroke-width="2"/>
-              <circle cx="42" cy="10" r="2" fill="#f3c567"/>
-              <circle cx="78" cy="11" r="2.2" fill="#f3c567"/>
-              <path d="M60 3l1.2 3.2L64.5 7.5l-3.3 1.2L60 12l-1.2-3.3L55.5 7.5l3.3-1.3z" fill="#f3c567"/>
-            </svg>
-          </div>
+    <!-- タイトル画面（上：3Dタイトルロゴ専用領域 / 下：メニューカード） -->
+    <div id="title-screen" class="overlay-screen title-screen-layout">
+      <div class="title-logo-slot">
+        <canvas id="title-logo-canvas" class="title-logo-canvas"></canvas>
+      </div>
 
-          <div class="title-subtitle">MAIMAI SKYLAND</div>
-          <h1 class="game-title">
-            <span class="title-aka">まいまい</span>
-            <span class="title-sky">スカイランド</span>
-          </h1>
-          <p class="title-desc">
-            雲から雲へ、ぽよんと軽やかに大冒険。<br>
-            やさしい空の世界を自由におさんぽしよう。
-          </p>
+      <div class="title-menu-dock">
+        <button id="btn-start" class="btn-primary btn-start">
+          <span>ひとりであそぶ</span>
+        </button>
 
-          <div class="controls-guide">
-            <div class="guide-item">
-              <span class="guide-badge guide-move">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                  <circle cx="12" cy="12" r="7"/>
-                  <circle cx="12" cy="12" r="2.5" fill="currentColor"/>
-                </svg>
-              </span>
-              <span class="guide-text">左下ドラッグ / WASDで転がる</span>
-            </div>
-            <div class="guide-item">
-              <span class="guide-badge guide-jump">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 19V5"/>
-                  <path d="M6 11l6-6 6 6"/>
-                </svg>
-              </span>
-              <span class="guide-text">JUMP / Spaceで2段ジャンプ</span>
-            </div>
-            <div class="guide-item">
-              <span class="guide-badge guide-cam">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/>
-                  <circle cx="12" cy="12" r="2.5"/>
-                </svg>
-              </span>
-              <span class="guide-text">画面ドラッグでカメラ視点</span>
-            </div>
-          </div>
-
-          <button id="btn-start" class="btn-primary btn-start">
-            <span>ひとりであそぶ</span>
+        <div class="coop-buttons">
+          <button id="btn-host-room" class="btn-coop btn-coop-host">
+            <span>へやをつくる</span>
+            <small>ホスト（あか）</small>
           </button>
-
-          <div class="coop-buttons">
-            <button id="btn-host-room" class="btn-coop btn-coop-host">
-              <span>へやをつくる</span>
-              <small>ホスト（あか）</small>
-            </button>
-            <button id="btn-open-join" class="btn-coop btn-coop-join">
-              <span>へやにはいる</span>
-              <small>ゲスト（きいろ）</small>
-            </button>
-          </div>
-          <div id="title-status-msg" class="title-status-msg hidden"></div>
+          <button id="btn-open-join" class="btn-coop btn-coop-join">
+            <span>へやにはいる</span>
+            <small>ゲスト（きいろ）</small>
+          </button>
         </div>
+        <div id="title-status-msg" class="title-status-msg hidden"></div>
       </div>
     </div>
 
@@ -1096,6 +1047,7 @@
   <script src="js/mini_hideSeek.js"></script>
   <script src="js/mini_magicBroom.js"></script>
   <script src="js/mini_magicalGrandPrix.js"></script>
+  <script src="js/titleLogo3d.js"></script>
   <script src="js/controls.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/ui.js"></script>

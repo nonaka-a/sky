@@ -143,21 +143,21 @@ class MaimaiGame {
     this.camDist = 10.5;
     this.camLookTarget = new THREE.Vector3(0, 2, 0);
 
-    // ゲームシステム初期化
+    // ゲームシステム初期化（サブエリア・ミニゲームは進入時に遅延生成）
     this.sound = new SoundManager();
     this.network = new NetworkManager();
     this.world = new SkyWorld(this.scene);
     this.world.gardenIsland.setBeanstalkGrown(!!this.ownedItems.beanstalk_grown);
-    this.castleInterior = new CastleInterior();
-    this.giantIsland = new GiantIsland();
-    this.rainLand = new RainLand();
-    this.miniSkySlider = new MiniSkySlider();
-    this.miniFlyContest = new MiniFlyContest();
-    this.miniPinball = new MiniPinball();
-    this.miniGiantRace = new MiniGiantRace();
-    this.miniHideSeek = new MiniHideSeek();
-    this.miniMagicBroom = new MiniMagicBroom(this.rainLand);
-    this.miniMagicalGrandPrix = new MiniMagicalGrandPrix();
+    this.castleInterior = null;
+    this.giantIsland = null;
+    this.rainLand = null;
+    this.miniSkySlider = null;
+    this.miniFlyContest = null;
+    this.miniPinball = null;
+    this.miniGiantRace = null;
+    this.miniHideSeek = null;
+    this.miniMagicBroom = null;
+    this.miniMagicalGrandPrix = null;
     this.titleLogo3d = new TitleLogo3D(document.getElementById('title-logo-canvas'));
     this.player = new Player(this.scene, { colorTheme: 'red' });
     this.controls = new ControlsManager();
@@ -194,6 +194,77 @@ class MaimaiGame {
     this._updateCamera(1.0);
 
     requestAnimationFrame(this._boundLoop);
+  }
+
+  _ensureCastleInterior() {
+    if (!this.castleInterior) {
+      this.castleInterior = new CastleInterior();
+    }
+    return this.castleInterior;
+  }
+
+  _ensureGiantIsland() {
+    if (!this.giantIsland) {
+      this.giantIsland = new GiantIsland();
+    }
+    return this.giantIsland;
+  }
+
+  _ensureRainLand() {
+    if (!this.rainLand) {
+      this.rainLand = new RainLand();
+    }
+    return this.rainLand;
+  }
+
+  _ensureMiniSkySlider() {
+    if (!this.miniSkySlider) {
+      this.miniSkySlider = new MiniSkySlider();
+    }
+    return this.miniSkySlider;
+  }
+
+  _ensureMiniFlyContest() {
+    if (!this.miniFlyContest) {
+      this.miniFlyContest = new MiniFlyContest();
+    }
+    return this.miniFlyContest;
+  }
+
+  _ensureMiniPinball() {
+    if (!this.miniPinball) {
+      this.miniPinball = new MiniPinball();
+    }
+    return this.miniPinball;
+  }
+
+  _ensureMiniGiantRace() {
+    if (!this.miniGiantRace) {
+      this.miniGiantRace = new MiniGiantRace();
+    }
+    return this.miniGiantRace;
+  }
+
+  _ensureMiniHideSeek() {
+    if (!this.miniHideSeek) {
+      this.miniHideSeek = new MiniHideSeek();
+    }
+    return this.miniHideSeek;
+  }
+
+  _ensureMiniMagicBroom() {
+    const rain = this._ensureRainLand();
+    if (!this.miniMagicBroom) {
+      this.miniMagicBroom = new MiniMagicBroom(rain);
+    }
+    return this.miniMagicBroom;
+  }
+
+  _ensureMiniMagicalGrandPrix() {
+    if (!this.miniMagicalGrandPrix) {
+      this.miniMagicalGrandPrix = new MiniMagicalGrandPrix();
+    }
+    return this.miniMagicalGrandPrix;
   }
 
   _getActiveScene() {
@@ -309,10 +380,16 @@ class MaimaiGame {
     this.player.safeLocalOffset.set(0, 3.5, 0);
     this.player.safeFallbackPos.set(0, 4.5, 0);
     this.world.resetSessionCoins();
-    this.castleInterior.resetTransparentCoins();
-    this.giantIsland.resetCoins();
-    this.giantIsland.resetMaimais();
-    this.rainLand.resetCoins();
+    if (this.castleInterior) {
+      this.castleInterior.resetTransparentCoins();
+    }
+    if (this.giantIsland) {
+      this.giantIsland.resetCoins();
+      this.giantIsland.resetMaimais();
+    }
+    if (this.rainLand) {
+      this.rainLand.resetCoins();
+    }
     this.world.gardenIsland.setBeanstalkGrown(!!this.ownedItems.beanstalk_grown);
     this.world.heartBuddy.reset();
     this.world.starBuddy.reset();
@@ -397,10 +474,16 @@ class MaimaiGame {
     this._syncWingsButtonAndEquip();
     this.player.resetTo(new THREE.Vector3(0, 4.5, 0));
     this.world.resetSessionCoins();
-    this.castleInterior.resetTransparentCoins();
-    this.giantIsland.resetCoins();
-    this.giantIsland.resetMaimais();
-    this.rainLand.resetCoins();
+    if (this.castleInterior) {
+      this.castleInterior.resetTransparentCoins();
+    }
+    if (this.giantIsland) {
+      this.giantIsland.resetCoins();
+      this.giantIsland.resetMaimais();
+    }
+    if (this.rainLand) {
+      this.rainLand.resetCoins();
+    }
     this.world.gardenIsland.setBeanstalkGrown(!!this.ownedItems.beanstalk_grown);
     this.world.heartBuddy.reset();
     this.world.starBuddy.reset();
@@ -514,10 +597,12 @@ class MaimaiGame {
       this.player.rollHolder.quaternion.copy(this._tmpCutsceneQuat1);
       this._updateCamera(dt);
       this.titleLogo3d.update(dt);
-      this.titleLogo3d.render();
     }
 
     this.renderer.render(this._getActiveScene(), this.camera);
+    if (!this.isPlaying) {
+      this.titleLogo3d.render(this.renderer);
+    }
   }
 
   _updateGame(dt) {
@@ -564,7 +649,7 @@ class MaimaiGame {
       this.remotePlayer &&
       this.remoteArea === 'giant_island'
     ) {
-      this.giantIsland.update(dt, this.remotePlayer.position, false, null, this.sound, false);
+      this._ensureGiantIsland().update(dt, this.remotePlayer.position, false, null, this.sound, false);
     }
 
     // ミニゲーム「まほうのほうき」専用更新ループ

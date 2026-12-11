@@ -1,15 +1,6 @@
 class TitleLogo3D {
   constructor(canvas) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: this.canvas,
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance'
-    });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.outputEncoding = THREE.sRGBEncoding;
-    this.renderer.setClearColor(0x000000, 0);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(36, 1.8, 0.1, 100);
@@ -551,16 +542,16 @@ class TitleLogo3D {
     }
   }
 
-  render() {
-    if (!this.canvas) return;
+  render(renderer) {
+    if (!this.canvas || !renderer) return;
     const rect = this.canvas.getBoundingClientRect();
-    const w = Math.max(1, Math.round(rect.width));
-    const h = Math.max(1, Math.round(rect.height));
+    const w = Math.round(rect.width);
+    const h = Math.round(rect.height);
+    if (w <= 0 || h <= 0) return;
 
     if (w !== this.lastWidth || h !== this.lastHeight) {
       this.lastWidth = w;
       this.lastHeight = h;
-      this.renderer.setSize(w, h, false);
       this.camera.aspect = w / h;
       const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
       const needDistH = 3.08 / tanHalfFov;
@@ -571,6 +562,20 @@ class TitleLogo3D {
       this.camera.updateProjectionMatrix();
     }
 
-    this.renderer.render(this.scene, this.camera);
+    const canvasW = renderer.domElement.clientWidth || window.innerWidth;
+    const canvasH = renderer.domElement.clientHeight || window.innerHeight;
+    const vpX = rect.left;
+    const vpY = canvasH - rect.bottom;
+
+    const prevAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setViewport(vpX, vpY, rect.width, rect.height);
+    renderer.setScissor(vpX, vpY, rect.width, rect.height);
+    renderer.setScissorTest(true);
+    renderer.clearDepth();
+    renderer.render(this.scene, this.camera);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, canvasW, canvasH);
+    renderer.autoClear = prevAutoClear;
   }
 }

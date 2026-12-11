@@ -56,7 +56,7 @@ Object.assign(MaimaiGame.prototype, {
       payload.heart = this.world.heartBuddy.getSyncState();
       payload.star = this.world.starBuddy.getSyncState();
       if (this.currentArea === 'giant_island' || this.remoteArea === 'giant_island') {
-        payload.giant = this.giantIsland.getSyncState();
+        payload.giant = this._ensureGiantIsland().getSyncState();
       }
     }
     this.network.send(payload);
@@ -135,6 +135,7 @@ Object.assign(MaimaiGame.prototype, {
         this.remoteArea = hostArea;
 
         if (hostArea === 'castle') {
+          this._ensureCastleInterior();
           this.currentArea = 'castle';
           this.ui.hideSliderTimer();
           this.player.setScene(this.castleInterior.scene);
@@ -145,6 +146,7 @@ Object.assign(MaimaiGame.prototype, {
           this.player.resetTo(spawnPos);
           this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
         } else if (hostArea === 'giant_island') {
+          this._ensureGiantIsland();
           this.currentArea = 'giant_island';
           this.sound.setBgmMode('giant_island');
           this.ui.hideSliderTimer();
@@ -159,6 +161,7 @@ Object.assign(MaimaiGame.prototype, {
           this.player.resetTo(spawnPos);
           this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
         } else if (hostArea === 'rain_land') {
+          this._ensureRainLand();
           this.currentArea = 'rain_land';
           this.sound.setBgmMode('rain_land');
           this.ui.hideSliderTimer();
@@ -170,6 +173,7 @@ Object.assign(MaimaiGame.prototype, {
           this.player.resetTo(spawnPos);
           this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
         } else if (hostArea === 'mini_skySlider') {
+          this._ensureMiniSkySlider();
           this.currentArea = 'mini_skySlider';
           this.sound.setBgmMode('mini_skySlider');
           this.player.setScene(this.miniSkySlider.scene);
@@ -336,6 +340,7 @@ Object.assign(MaimaiGame.prototype, {
     this.giantIntro.active = false;
 
     if (this.remoteArea === 'castle') {
+      this._ensureCastleInterior();
       this.currentArea = 'castle';
       this.sound.setBgmMode('default');
       this.ui.hideSliderTimer();
@@ -353,6 +358,7 @@ Object.assign(MaimaiGame.prototype, {
       this.player.resetTo(target);
       this.camLookTarget.set(target.x, target.y + 0.9, target.z);
     } else if (this.remoteArea === 'giant_island') {
+      this._ensureGiantIsland();
       this.currentArea = 'giant_island';
       this.sound.setBgmMode('giant_island');
       this.ui.hideSliderTimer();
@@ -369,6 +375,7 @@ Object.assign(MaimaiGame.prototype, {
       this.player.resetTo(target);
       this.camLookTarget.set(target.x, target.y + 0.9, target.z);
     } else if (this.remoteArea === 'rain_land') {
+      this._ensureRainLand();
       this.currentArea = 'rain_land';
       this.sound.setBgmMode('rain_land');
       this.ui.hideSliderTimer();
@@ -384,6 +391,7 @@ Object.assign(MaimaiGame.prototype, {
       this.player.resetTo(target);
       this.camLookTarget.set(target.x, target.y + 0.9, target.z);
     } else if (this.remoteArea === 'mini_skySlider') {
+      this._ensureMiniSkySlider();
       this.currentArea = 'mini_skySlider';
       this.sound.setBgmMode('mini_skySlider');
       this.player.setScene(this.miniSkySlider.scene);

@@ -733,32 +733,32 @@ class UIManager {
       {
         id: 'skySlider',
         name: 'スカイスライダー',
-        hasRecord: () => !!(game.miniSkySlider && game.miniSkySlider.bestTimes.length > 0),
-        clear: () => game.miniSkySlider && game.miniSkySlider.clearBestTimes()
+        hasRecord: () => game._ensureMiniSkySlider().bestTimes.length > 0,
+        clear: () => game._ensureMiniSkySlider().clearBestTimes()
       },
       {
         id: 'flyContest',
         name: 'フライコンテスト',
-        hasRecord: () => !!(game.miniFlyContest && game.miniFlyContest.bestDistances.length > 0),
-        clear: () => game.miniFlyContest && game.miniFlyContest.clearBestDistances()
+        hasRecord: () => game._ensureMiniFlyContest().bestDistances.length > 0,
+        clear: () => game._ensureMiniFlyContest().clearBestDistances()
       },
       {
         id: 'pinball',
         name: 'ピンボールパニック',
-        hasRecord: () => !!(game.miniPinball && game.miniPinball.bestScores.length > 0),
-        clear: () => game.miniPinball && game.miniPinball.clearBestScores()
+        hasRecord: () => game._ensureMiniPinball().bestScores.length > 0,
+        clear: () => game._ensureMiniPinball().clearBestScores()
       },
       {
         id: 'hideSeek',
         name: 'とうめいかくれんぼ',
-        hasRecord: () => !!(game.miniHideSeek && game.miniHideSeek.bestCounts.length > 0),
-        clear: () => game.miniHideSeek && game.miniHideSeek.clearBestCounts()
+        hasRecord: () => game._ensureMiniHideSeek().bestCounts.length > 0,
+        clear: () => game._ensureMiniHideSeek().clearBestCounts()
       },
       {
         id: 'grandPrix',
         name: 'マジカル フライ グランプリ',
-        hasRecord: () => !!(game.miniMagicalGrandPrix && game.miniMagicalGrandPrix.hasRecord()),
-        clear: () => game.miniMagicalGrandPrix && game.miniMagicalGrandPrix.clearRecord()
+        hasRecord: () => game._ensureMiniMagicalGrandPrix().hasRecord(),
+        clear: () => game._ensureMiniMagicalGrandPrix().clearRecord()
       }
     ];
 

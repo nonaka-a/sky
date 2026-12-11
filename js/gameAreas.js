@@ -11,6 +11,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sendSe('respawn');
 
     setTimeout(() => {
+      this._ensureCastleInterior();
       this.currentArea = 'castle';
       this.sound.setBgmMode('default');
       this.ui.hideSliderTimer();
@@ -114,6 +115,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sendSe('respawn');
 
     setTimeout(() => {
+      this._ensureGiantIsland();
       this.currentArea = 'giant_island';
       this.sound.setBgmMode('giant_island');
       this.ui.hideSliderTimer();
@@ -241,6 +243,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sendSe('respawn');
 
     setTimeout(() => {
+      this._ensureMiniGiantRace();
       this.currentArea = 'mini_giantRace';
       this.sound.setBgmMode('mini_giantRace');
       this.controls.reset();
@@ -372,6 +375,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sendSe('respawn');
 
     setTimeout(() => {
+      this._ensureMiniSkySlider();
       this.currentArea = 'mini_skySlider';
       this.sound.setBgmMode('mini_skySlider');
       this.player.setScene(this.miniSkySlider.scene);
@@ -450,6 +454,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sendSe('respawn');
 
     setTimeout(() => {
+      this._ensureMiniFlyContest();
       this.currentArea = 'mini_flyContest';
       this.sound.setBgmMode('mini_flyContest');
       this.player.setScene(this.miniFlyContest.scene);
@@ -532,6 +537,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sendSe('respawn');
 
     setTimeout(() => {
+      this._ensureMiniPinball();
       this.currentArea = 'mini_pinball';
       this.sound.setBgmMode('mini_pinball');
       this.player.setScene(this.miniPinball.scene);
@@ -630,6 +636,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sendSe('respawn');
 
     setTimeout(() => {
+      this._ensureMiniHideSeek();
       this.currentArea = 'mini_hideSeek';
       this.sound.setBgmMode('mini_hideSeek');
       this.player.setScene(this.miniHideSeek.scene);
@@ -776,6 +783,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sendSe('respawn');
 
     setTimeout(() => {
+      this._ensureRainLand();
       this.currentArea = 'rain_land';
       this.sound.setBgmMode('rain_land');
       this.ui.hideSliderTimer();
@@ -896,6 +904,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sound.playRespawn();
 
     setTimeout(() => {
+      this._ensureMiniMagicBroom();
       this.currentArea = 'mini_magicBroom';
       this.controls.reset();
       this.player.setScene(this.rainLand.scene);
@@ -1004,6 +1013,7 @@ Object.assign(MaimaiGame.prototype, {
     this.sendSe('respawn');
 
     setTimeout(() => {
+      this._ensureMiniMagicalGrandPrix();
       this.currentArea = 'mini_magicalGrandPrix';
       this.sound.setBgmMode('mini_magicalGrandPrix');
       this.controls.reset();

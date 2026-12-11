@@ -756,7 +756,7 @@ class UIManager {
       },
       {
         id: 'grandPrix',
-        name: 'マジカルフライグランプリ',
+        name: 'マジカル フライ グランプリ',
         hasRecord: () => !!(game.miniMagicalGrandPrix && game.miniMagicalGrandPrix.hasRecord()),
         clear: () => game.miniMagicalGrandPrix && game.miniMagicalGrandPrix.clearRecord()
       }
@@ -1948,7 +1948,7 @@ class UIManager {
         this.portalInfoTitleEl.textContent = 'とうめいかくれんぼ';
         this.portalInfoDescEl.innerHTML = 'サングラスをひろってさがそう！<br>90びょうで何回みつけられるかな？';
       } else if (nearest === 'grandPrix') {
-        this.portalInfoTitleEl.textContent = 'マジカルフライグランプリ';
+        this.portalInfoTitleEl.textContent = 'マジカル フライ グランプリ';
         this.portalInfoDescEl.innerHTML = 'ほうきにのって8人でレース！<br>わっかをくぐって1位をめざそう！';
       } else {
         this.portalInfoTitleEl.textContent = 'スカイスライダー';

@@ -2176,30 +2176,18 @@ button {
   color: #ff597b;
   paint-order: stroke fill;
   -webkit-text-stroke: 8px #ffffff;
-  text-shadow:
-    0 5px 0 #c93255,
-    0 10px 20px rgba(72, 42, 62, 0.34);
 }
 
 .race-rank-value.rank-1 {
   color: #ffb627;
-  text-shadow:
-    0 5px 0 #c47409,
-    0 10px 20px rgba(120, 74, 12, 0.36);
 }
 
 .race-rank-value.rank-2 {
   color: #46aef7;
-  text-shadow:
-    0 5px 0 #2670ad,
-    0 10px 20px rgba(38, 92, 145, 0.34);
 }
 
 .race-rank-value.rank-3 {
   color: #ff8247;
-  text-shadow:
-    0 5px 0 #b84b1c,
-    0 10px 20px rgba(112, 54, 24, 0.34);
 }
 
 .race-rank-total {
@@ -2208,7 +2196,6 @@ button {
   color: #705158;
   paint-order: stroke fill;
   -webkit-text-stroke: 5px #ffffff;
-  text-shadow: 0 3px 10px rgba(72, 42, 62, 0.25);
 }
 
 .race-center-banner {
@@ -2232,9 +2219,6 @@ button {
   color: #ff5882;
   paint-order: stroke fill;
   -webkit-text-stroke: 14px #ffffff;
-  text-shadow:
-    0 9px 0 #d13058,
-    0 18px 34px rgba(72, 42, 62, 0.42);
   white-space: nowrap;
   animation: racePopIn 0.34s cubic-bezier(0.22, 1.48, 0.36, 1) forwards;
 }
@@ -2243,18 +2227,12 @@ button {
   font-size: 98px;
   color: #ff9c24;
   -webkit-text-stroke: 12px #ffffff;
-  text-shadow:
-    0 8px 0 #cc6308,
-    0 18px 34px rgba(96, 52, 12, 0.42);
 }
 
 .race-center-main.goal {
   font-size: 112px;
   color: #ffb824;
   -webkit-text-stroke: 13px #ffffff;
-  text-shadow:
-    0 9px 0 #c9680b,
-    0 18px 36px rgba(96, 52, 12, 0.44);
 }
 
 .race-center-sub {
@@ -2814,13 +2792,11 @@ button {
   line-height: 1.02;
   color: #ff7ba6;
   paint-order: stroke fill;
-  -webkit-text-stroke: 5px #102a6b;
-  text-shadow: 0 3px 0 #8a1640;
+  -webkit-text-stroke: 5px #ffffff;
 }
 
 .grandprix-result-rank.rank-1 {
   color: #ffe24a;
-  text-shadow: 0 3px 0 #b86c08;
 }
 
 .gp-res-times {
@@ -3082,9 +3058,6 @@ button {
   color: #ffffff;
   paint-order: stroke fill;
   -webkit-text-stroke: 6px #102a6b;
-  text-shadow:
-    0 4px 0 #ff4d88,
-    0 8px 18px rgba(0, 0, 0, 0.55);
 }
 
 .gp-intro-body {

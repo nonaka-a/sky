@@ -43,7 +43,7 @@ class MiniMagicalGrandPrix {
     this.courseSamples = [];
     this.totalLength = 0;
     this.rings = [];
-    this.ringRadius = 12.5;
+    this.ringRadius = 14.5;
     this.currentRingIndex = 0;
     this.lastSafeRingIndex = -1;
 
@@ -870,7 +870,7 @@ class MiniMagicalGrandPrix {
         .addScaledVector(smp.B, sideOff)
         .addScaledVector(smp.N, upOff);
 
-      const scale = 0.65 + rand() * 0.75;
+      const scale = 0.42 + rand() * 0.45;
       const mesh = new THREE.Mesh(starGeo, starMats[i % starMats.length]);
       mesh.position.copy(pos);
       mesh.scale.setScalar(scale);
@@ -902,7 +902,7 @@ class MiniMagicalGrandPrix {
         .addScaledVector(smp.B, sideOff)
         .addScaledVector(smp.N, upOff);
 
-      const scale = 0.7 + rand() * 2.1;
+      const scale = 0.45 + rand() * 1.15;
       decoBuckets[i % decoBuckets.length].push({
         pos,
         scale,
@@ -1094,7 +1094,7 @@ class MiniMagicalGrandPrix {
   }
 
   _buildRingCourse() {
-    // 輪っか：縁のみ（面なし）、半径 12.5（巨人島付近は1.85倍に拡大）
+    // 輪っか：縁のみ（面なし）、半径 14.5（巨人島付近は1.65倍に拡大）
     const totalRings = 34;
     const ringGeo = new THREE.TorusGeometry(this.ringRadius, 0.34, 12, 44);
     const innerRingGeo = new THREE.TorusGeometry(this.ringRadius * 0.88, 0.12, 8, 36);
@@ -1104,7 +1104,7 @@ class MiniMagicalGrandPrix {
       const s = THREE.MathUtils.lerp(85, this.goalS - 22, frac);
       const smp = this.sampleAtS(s);
       const isGiantZone = smp.pos.distanceTo(this.giantIslandCenter) <= 130.0;
-      const baseScale = isGiantZone ? 1.85 : 1.0;
+      const baseScale = isGiantZone ? 1.65 : 1.0;
 
       const group = new THREE.Group();
       group.position.copy(smp.pos);

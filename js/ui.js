@@ -1287,6 +1287,8 @@ class UIManager {
     if (this.grandPrixTimerValueEl) this.grandPrixTimerValueEl.textContent = elapsedTimeText;
     if (this.btnGrandPrixQuit) this.btnGrandPrixQuit.classList.toggle('hidden', !showQuitBtn);
     if (this.btnBroomSpeed) this.btnBroomSpeed.classList.toggle('hidden', !showSpeedBtn);
+    if (this.leftTouchZoneEl) this.leftTouchZoneEl.classList.remove('hidden');
+    if (this.rightTouchZoneEl) this.rightTouchZoneEl.classList.remove('hidden');
     if (this.btnJumpEl) this.btnJumpEl.classList.add('hidden');
     if (this.btnWings) this.btnWings.classList.add('hidden');
     if (this.btnSunglasses) this.btnSunglasses.classList.add('hidden');

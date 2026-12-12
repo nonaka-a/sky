@@ -430,6 +430,34 @@ class MiniMagicBroom {
     }
   }
 
+  _getFlightMoveInput(controls) {
+    const raw = controls.getMoveVector();
+    let x = raw.x;
+    const y = raw.y;
+
+    // タッチスティック操作時のみ、上下操作中の左右ブレ抑制・デッドゾーン・感度カーブを適用
+    if (controls.joyPointerId !== null) {
+      const absX = Math.abs(x);
+      const absY = Math.abs(y);
+      const effectiveDeadX = Math.max(0.20, absY * 0.42);
+      if (absX <= effectiveDeadX) {
+        x = 0;
+      } else {
+        const normX = Math.min(1, (absX - effectiveDeadX) / (1 - effectiveDeadX));
+        const speedRatio = THREE.MathUtils.clamp(this.forwardSpeed / this.maxSpeed, 0, 1);
+        const speedTurnScale = THREE.MathUtils.lerp(0.76, 0.62, speedRatio);
+        x = Math.sign(x) * Math.pow(normX, 1.95) * speedTurnScale;
+      }
+    } else if (x !== 0) {
+      const speedRatio = THREE.MathUtils.clamp(this.forwardSpeed / this.maxSpeed, 0, 1);
+      const highSpeedT = THREE.MathUtils.smoothstep(speedRatio, 0.50, 1.0);
+      const pcTurnScale = THREE.MathUtils.lerp(1.0, 0.78, highSpeedT);
+      x *= pcTurnScale;
+    }
+
+    return { x, y };
+  }
+
   update(dt, player, controls, sound) {
     this.time += dt;
 
@@ -471,7 +499,7 @@ class MiniMagicBroom {
       }
 
       // 2. スティック・矢印入力（通常操縦型：上＝上昇、下＝下降、左右＝旋回）
-      const move = controls.getMoveVector();
+      const move = this._getFlightMoveInput(controls);
       const yawTurnRate = 2.4;
       const targetTurnVelocity = -move.x * yawTurnRate;
       this.turnVelocity = THREE.MathUtils.lerp(

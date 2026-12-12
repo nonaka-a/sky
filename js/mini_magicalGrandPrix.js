@@ -2474,6 +2474,29 @@ class MiniMagicalGrandPrix {
     return this.cachedStandings;
   }
 
+  _getFlightMoveInput(controls) {
+    const raw = controls.getMoveVector();
+    let x = raw.x;
+    const y = raw.y;
+
+    // タッチスティック操作時のみ、上下操作中の左右ブレ抑制・デッドゾーン・感度カーブを適用
+    if (controls.joyPointerId !== null) {
+      const absX = Math.abs(x);
+      const absY = Math.abs(y);
+      const effectiveDeadX = Math.max(0.20, absY * 0.42);
+      if (absX <= effectiveDeadX) {
+        x = 0;
+      } else {
+        const normX = Math.min(1, (absX - effectiveDeadX) / (1 - effectiveDeadX));
+        const speedRatio = THREE.MathUtils.clamp(this.forwardSpeed / this.boostMaxSpeed, 0, 1);
+        const speedTurnScale = THREE.MathUtils.lerp(0.76, 0.58, speedRatio);
+        x = Math.sign(x) * Math.pow(normX, 1.95) * speedTurnScale;
+      }
+    }
+
+    return { x, y };
+  }
+
   update(dt, player, controls, sound) {
     this.time += dt;
     this.skyFollowGroup.position.copy(player.position);
@@ -2571,7 +2594,7 @@ class MiniMagicalGrandPrix {
       }
 
       // 2. スティック・キー操作（mini_magicBroom と同じ操作感）
-      const move = controls.getMoveVector();
+      const move = this._getFlightMoveInput(controls);
       const targetTurnVel = -move.x * 2.4;
       this.turnVelocity = THREE.MathUtils.lerp(this.turnVelocity, targetTurnVel, Math.min(1, dt * 4.8));
       this.turnYaw += this.turnVelocity * dt;

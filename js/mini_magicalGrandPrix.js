@@ -2492,6 +2492,11 @@ class MiniMagicalGrandPrix {
         const speedTurnScale = THREE.MathUtils.lerp(0.76, 0.58, speedRatio);
         x = Math.sign(x) * Math.pow(normX, 1.95) * speedTurnScale;
       }
+    } else if (x !== 0) {
+      const speedRatio = THREE.MathUtils.clamp(this.forwardSpeed / this.boostMaxSpeed, 0, 1);
+      const highSpeedT = THREE.MathUtils.smoothstep(speedRatio, 0.45, 1.0);
+      const pcTurnScale = THREE.MathUtils.lerp(1.0, 0.74, highSpeedT);
+      x *= pcTurnScale;
     }
 
     return { x, y };

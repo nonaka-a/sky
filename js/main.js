@@ -665,7 +665,11 @@ class MaimaiGame {
       if (res.runState === 'intro') {
         this.ui.hideBroomUI();
       } else {
-        const timeStr = this.miniSkySlider.formatTime(res.elapsedTime);
+        const t = Math.max(0, res.elapsedTime || 0);
+        const mins = Math.floor(t / 60);
+        const secs = Math.floor(t % 60);
+        const cs = Math.floor((t * 100) % 100);
+        const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
         this.ui.updateBroomUI(res.currentRings, res.totalRings, timeStr, res.runState === 'flying');
       }
 

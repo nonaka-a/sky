@@ -2650,11 +2650,12 @@ class MiniMagicalGrandPrix {
         this._spawnTrailParticle(player.position.clone().add(backOffset), col, this.boostTimer > 0 ? 0.95 : 0.72);
       }
 
-      // ゴール判定（ゴールラインを実際に越えたとき）
+      // ゴール判定（すべての輪っかを通過した上でゴールラインを実際に越えたとき）
+      const allRingsPassed = this.currentRingIndex >= this.rings.length;
       const dGoalPrev = this._tmpVec1.subVectors(this.prevPlayerPos, this.goalPos).dot(this.goalDir);
       const dGoalCur = this._tmpVec2.subVectors(player.position, this.goalPos).dot(this.goalDir);
       const nearGoal = this.playerProgressS >= this.goalS - 45 && player.position.distanceTo(this.goalPos) <= 34.0;
-      if (nearGoal && dGoalCur >= 0.0 && dGoalPrev < 12.0) {
+      if (allRingsPassed && nearGoal && dGoalCur >= 0.0 && dGoalPrev < 12.0) {
         for (const r of this.rings) {
           r.passed = true;
           r.group.visible = false;

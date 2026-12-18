@@ -671,6 +671,7 @@ class SkyWorld {
         map: moonHaloTex,
         transparent: true,
         depthWrite: false,
+        fog: false,
         blending: THREE.AdditiveBlending
       })
     );
@@ -700,7 +701,13 @@ class SkyWorld {
     moonGeo.center();
     const moonMesh = new THREE.Mesh(
       moonGeo,
-      new THREE.MeshBasicMaterial({ color: 0xfff3b8, depthWrite: false })
+      new THREE.MeshBasicMaterial({
+        color: 0xfff3b8,
+        transparent: true,
+        opacity: 1.0,
+        depthWrite: false,
+        fog: false
+      })
     );
     moonMesh.position.copy(moonPos);
     moonMesh.lookAt(0, 0, 0);
@@ -846,11 +853,10 @@ class SkyWorld {
     if (this.buildingBuilder) {
       this.buildingBuilder.setNightMode(this.isNight);
     }
-    if (this.shopIsland) {
-      this.shopIsland.setNightMode(this.isNight);
-    }
-    if (this.castleIsland) {
-      this.castleIsland.setNightMode(this.isNight);
+    for (const st of this.structures) {
+      if (st && typeof st.setNightMode === 'function') {
+        st.setNightMode(this.isNight);
+      }
     }
   }
 

@@ -222,6 +222,7 @@ class MaimaiGame {
   _ensureGiantIsland() {
     if (!this.giantIsland) {
       this.giantIsland = new GiantIsland();
+      this.giantIsland.setNightMode(this.isNightWorld);
     }
     return this.giantIsland;
   }
@@ -257,6 +258,7 @@ class MaimaiGame {
   _ensureMiniGiantRace() {
     if (!this.miniGiantRace) {
       this.miniGiantRace = new MiniGiantRace();
+      this.miniGiantRace.setNightMode(this.isNightWorld);
     }
     return this.miniGiantRace;
   }

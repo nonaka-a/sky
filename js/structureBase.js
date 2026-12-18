@@ -12,6 +12,7 @@ class StructureBase {
 
     this.staticColliders = [];
     this._foliageAssets = null;
+    this.cloudPlatformMaterials = [];
   }
 
   _rockNoise(x, y, z) {
@@ -166,6 +167,14 @@ class StructureBase {
     const puffGeo = new THREE.SphereGeometry(1, 20, 16);
     const mainMat = new THREE.MeshToonMaterial({ color });
     const shadeMat = new THREE.MeshToonMaterial({ color: shadeColor });
+    this.cloudPlatformMaterials.push({
+      mainMat,
+      shadeMat,
+      dayColor: color,
+      dayShadeColor: shadeColor,
+      nightColor: typeof options.nightColor === 'number' ? options.nightColor : 0xa595e0,
+      nightShadeColor: typeof options.nightShadeColor === 'number' ? options.nightShadeColor : 0x6f5cb0
+    });
 
     const addCloudPuff = (lx, ly, lz, prx, pry, prz, mat) => {
       const mesh = new THREE.Mesh(puffGeo, mat);
@@ -224,6 +233,13 @@ class StructureBase {
     };
     this.staticColliders.push(col);
     return col;
+  }
+
+  setNightMode(isNight) {
+    for (const entry of this.cloudPlatformMaterials) {
+      entry.mainMat.color.setHex(isNight ? entry.nightColor : entry.dayColor);
+      entry.shadeMat.color.setHex(isNight ? entry.nightShadeColor : entry.dayShadeColor);
+    }
   }
 
   update(time, dt, playerPos, partnerPos = null) {

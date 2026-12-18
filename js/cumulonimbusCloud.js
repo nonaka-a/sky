@@ -15,13 +15,8 @@ class CumulonimbusCloud extends StructureBase {
     this._buildSummitFlag();
   }
 
-  _createToonGradient() {
-    const data = new Uint8Array([
-      115, 115, 130, 255,
-      168, 174, 192, 255,
-      218, 224, 236, 255,
-      255, 255, 255, 255
-    ]);
+  _createToonGradient(steps) {
+    const data = new Uint8Array(steps);
     const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
@@ -48,13 +43,45 @@ class CumulonimbusCloud extends StructureBase {
   }
 
   _createMaterials() {
-    const gradMap = this._createToonGradient();
-    this.matBright = this._createCloudsMaterial(0xffffff, gradMap);
-    this.matMid = this._createCloudsMaterial(0xeaf4ff, gradMap);
-    this.matShade = this._createCloudsMaterial(0xc6dcf5, gradMap);
-    this.matDeepShade = this._createCloudsMaterial(0xaec8ea, gradMap);
+    this.dayGradMap = this._createToonGradient([
+      115, 115, 130, 255,
+      168, 174, 192, 255,
+      218, 224, 236, 255,
+      255, 255, 255, 255
+    ]);
+    this.nightGradMap = this._createToonGradient([
+      242, 240, 252, 255,
+      247, 246, 254, 255,
+      251, 250, 255, 255,
+      255, 255, 255, 255
+    ]);
+
+    this.matBright = this._createCloudsMaterial(0xffffff, this.dayGradMap);
+    this.matMid = this._createCloudsMaterial(0xeaf4ff, this.dayGradMap);
+    this.matShade = this._createCloudsMaterial(0xc6dcf5, this.dayGradMap);
+    this.matDeepShade = this._createCloudsMaterial(0xaec8ea, this.dayGradMap);
+
+    this._cloudMatSpecs = [
+      { mat: this.matBright, day: 0xffffff, night: 0x3e336e, nightEmissive: 0x6e60ad },
+      { mat: this.matMid, day: 0xeaf4ff, night: 0x3a3066, nightEmissive: 0x6759a3 },
+      { mat: this.matShade, day: 0xc6dcf5, night: 0x362c5f, nightEmissive: 0x5f5199 },
+      { mat: this.matDeepShade, day: 0xaec8ea, night: 0x322857, nightEmissive: 0x574a8f }
+    ];
 
     this.puffGeo = new THREE.SphereGeometry(1, 14, 10);
+  }
+
+  setNightMode(isNight) {
+    super.setNightMode(isNight);
+    const targetGrad = isNight ? this.nightGradMap : this.dayGradMap;
+    for (const spec of this._cloudMatSpecs) {
+      spec.mat.color.setHex(isNight ? spec.night : spec.day);
+      spec.mat.emissive.setHex(isNight ? spec.nightEmissive : 0x000000);
+      if (spec.mat.gradientMap !== targetGrad) {
+        spec.mat.gradientMap = targetGrad;
+        spec.mat.needsUpdate = true;
+      }
+    }
   }
 
   _addCloudPuff(lx, ly, lz, rx, ry, rz, mat, withCollider = true) {

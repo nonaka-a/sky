@@ -21,6 +21,7 @@ class RainCloud extends StructureBase {
     this._hasPrevLocal = false;
     this._hasPrevPartner = false;
     this._rainRippleTimer = 0;
+    this._cloudMatPairs = [];
 
     this._buildCloudAndPool();
     this._buildWaterEffects();
@@ -34,6 +35,13 @@ class RainCloud extends StructureBase {
     const midGrayMat = new THREE.MeshToonMaterial({ color: 0x9aa8ba });
     const rainGrayMat = new THREE.MeshToonMaterial({ color: 0x768396 });
     const darkRainMat = new THREE.MeshToonMaterial({ color: 0x5d697a });
+    this._cloudMatPairs.push(
+      { mat: topCloudMat, day: 0xdbe5f0, night: 0x9489c9 },
+      { mat: rimShadeMat, day: 0xc1cedd, night: 0x786eae },
+      { mat: midGrayMat, day: 0x9aa8ba, night: 0x61588f },
+      { mat: rainGrayMat, day: 0x768396, night: 0x4c4575 },
+      { mat: darkRainMat, day: 0x5d697a, night: 0x3b355e }
+    );
 
     // 下層の濃い雨雲ベース
     const rainBase = new THREE.Mesh(puffGeo, darkRainMat);
@@ -349,5 +357,12 @@ class RainCloud extends StructureBase {
       this.rainMesh.setMatrixAt(i, this._rainDummy.matrix);
     }
     this.rainMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  setNightMode(isNight) {
+    super.setNightMode(isNight);
+    for (const pair of this._cloudMatPairs) {
+      pair.mat.color.setHex(isNight ? pair.night : pair.day);
+    }
   }
 }

@@ -14,7 +14,8 @@ class SunMoonSpace {
     this.doorMaterials = [];
 
     this.celestialAnchor = new THREE.Vector3(0, 6.4, -18.5);
-    this.celestialExitPos = new THREE.Vector3(0, 56.0, -210.0);
+    this.celestialExitPos = new THREE.Vector3(-120.0, 26.0, -145.0);
+    this.celestialEnterPos = new THREE.Vector3(120.0, 32.0, -145.0);
 
     this.shootingStars = [];
     this.shootingStarTimer = 1.2;
@@ -221,8 +222,8 @@ class SunMoonSpace {
   _createPlatformCloud() {
     this.dayPlatTop = new THREE.Color(0xffffff);
     this.dayPlatShade = new THREE.Color(0xe6f2ff);
-    this.nightPlatTop = new THREE.Color(0xd2c4ff);
-    this.nightPlatShade = new THREE.Color(0x8874c9);
+    this.nightPlatTop = new THREE.Color(0x9b8ad6);
+    this.nightPlatShade = new THREE.Color(0x6f5cb0);
 
     this.platTopMat = new THREE.MeshToonMaterial({ color: this.dayPlatTop.clone() });
     this.platShadeMat = new THREE.MeshToonMaterial({ color: this.dayPlatShade.clone() });
@@ -250,10 +251,10 @@ class SunMoonSpace {
       group.add(puff);
     }
 
-    // 雲の下側の丸み
+    // 雲の下側の丸み（上面を突き抜けない高さに配置）
     const underPuff = new THREE.Mesh(puffGeo, this.platShadeMat);
-    underPuff.position.set(0, -1.8, 0);
-    underPuff.scale.set(this.cloudRadius * 0.9, 2.2, this.cloudRadius * 0.9);
+    underPuff.position.set(0, -2.15, 0);
+    underPuff.scale.set(this.cloudRadius * 0.88, 2.0, this.cloudRadius * 0.88);
     group.add(underPuff);
   }
 
@@ -559,7 +560,9 @@ class SunMoonSpace {
 
     this.hemiLight.color.lerpColors(this.dayHemiSky, this.nightHemiSky, r);
     this.hemiLight.groundColor.lerpColors(this.dayHemiGround, this.nightHemiGround, r);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.9, 0.72, r);
     this.dirLight.color.lerpColors(this.dayDirColor, this.nightDirColor, r);
+    this.dirLight.intensity = THREE.MathUtils.lerp(0.8, 0.56, r);
 
     this.platTopMat.color.lerpColors(this.dayPlatTop, this.nightPlatTop, r);
     this.platShadeMat.color.lerpColors(this.dayPlatShade, this.nightPlatShade, r);
@@ -835,7 +838,7 @@ class SunMoonSpace {
     const outGroup = ev.toNight ? this.sunGroup : this.moonGroup;
     const inGroup = ev.toNight ? this.moonGroup : this.sunGroup;
 
-    // 退場：0.5s 〜 2.4s で奥の空へ飛んで消える
+    // 退場：0.5s 〜 2.45s で西の空（左奥）へ弧を描いて飛んで消える
     if (t < 0.5) {
       outGroup.visible = true;
       outGroup.position.copy(this.celestialAnchor);
@@ -851,7 +854,9 @@ class SunMoonSpace {
       const easeIn = p * p * p;
       outGroup.visible = p < 0.98;
       outGroup.position.lerpVectors(this.celestialAnchor, this.celestialExitPos, easeIn);
+      outGroup.position.y += Math.sin(p * Math.PI) * 9.0;
       outGroup.scale.setScalar(Math.max(0.03, 1.0 - easeIn * 0.96));
+      outGroup.rotation.y = -0.35 * easeIn;
       inGroup.visible = false;
     } else {
       outGroup.visible = false;
@@ -871,7 +876,7 @@ class SunMoonSpace {
       }
     }
 
-    // 登場：2.55s 〜 4.5s で遠くからやってくる
+    // 登場：2.55s 〜 4.5s で東の空（右奥）から弧を描いてやってくる
     if (t >= 2.55 && t < 4.5) {
       if (!ev.whooshInPlayed && sound) {
         ev.whooshInPlayed = true;
@@ -880,18 +885,20 @@ class SunMoonSpace {
       const p = THREE.MathUtils.clamp((t - 2.55) / 1.95, 0, 1);
       const easeOut = 1 - Math.pow(1 - p, 3);
       inGroup.visible = true;
-      inGroup.position.lerpVectors(this.celestialExitPos, this.celestialAnchor, easeOut);
+      inGroup.position.lerpVectors(this.celestialEnterPos, this.celestialAnchor, easeOut);
+      inGroup.position.y += Math.sin(p * Math.PI) * 8.0;
       inGroup.scale.setScalar(THREE.MathUtils.lerp(0.04, 1.0, easeOut));
-      inGroup.rotation.y = 0;
+      inGroup.rotation.y = 0.35 * (1 - easeOut);
     } else if (t >= 4.5) {
       inGroup.visible = true;
       inGroup.position.copy(this.celestialAnchor);
       inGroup.scale.setScalar(1.0);
+      inGroup.rotation.y = 0;
     }
 
-    // カメラの引き画ワーク
-    const wideCamPos = new THREE.Vector3(12.5, 11.0, 23.5);
-    const wideLook = new THREE.Vector3(0, 5.2, -14.5);
+    // カメラの引き画ワーク（東西の流れが見やすい構図）
+    const wideCamPos = new THREE.Vector3(4.5, 10.8, 24.5);
+    const wideLook = new THREE.Vector3(0, 6.2, -16.0);
 
     if (t < 1.0) {
       const p = THREE.MathUtils.smoothstep(t / 1.0, 0, 1);

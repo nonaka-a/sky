@@ -202,6 +202,7 @@ Object.assign(MaimaiGame.prototype, {
 
     setTimeout(() => {
       this._ensureGiantIsland();
+      this.giantIsland.setNightMode(this.isNightWorld);
       this.currentArea = 'giant_island';
       this.sound.setBgmMode('giant_island');
       this.ui.hideSliderTimer();
@@ -330,6 +331,7 @@ Object.assign(MaimaiGame.prototype, {
 
     setTimeout(() => {
       this._ensureMiniGiantRace();
+      this.miniGiantRace.setNightMode(this.isNightWorld);
       this.currentArea = 'mini_giantRace';
       this.sound.setBgmMode('mini_giantRace');
       this.controls.reset();

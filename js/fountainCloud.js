@@ -21,6 +21,7 @@ class FountainCloud extends StructureBase {
     this._hasPrevLocal = false;
     this._hasPrevPartner = false;
     this._fountainRippleTimer = 0;
+    this._cloudMatPairs = [];
 
     this._buildCloudAndPool();
     this._buildCloudFountain();
@@ -35,6 +36,13 @@ class FountainCloud extends StructureBase {
     const midGrayMat = new THREE.MeshToonMaterial({ color: 0xc2ccd9 });
     const rainGrayMat = new THREE.MeshToonMaterial({ color: 0x828e9e });
     const darkRainMat = new THREE.MeshToonMaterial({ color: 0x6b7687 });
+    this._cloudMatPairs.push(
+      { mat: whiteMat, day: 0xffffff, night: 0xa595e0 },
+      { mat: shadeMat, day: 0xedf6ff, night: 0x6f5cb0 },
+      { mat: midGrayMat, day: 0xc2ccd9, night: 0x7c73a8 },
+      { mat: rainGrayMat, day: 0x828e9e, night: 0x5d5687 },
+      { mat: darkRainMat, day: 0x6b7687, night: 0x49436e }
+    );
 
     // 下層の雨雲ベース（グレー）
     const rainBase = new THREE.Mesh(puffGeo, darkRainMat);
@@ -100,6 +108,10 @@ class FountainCloud extends StructureBase {
     const puffGeo = new THREE.SphereGeometry(1, 12, 10);
     const whiteMat = new THREE.MeshToonMaterial({ color: 0xffffff });
     const shadeMat = new THREE.MeshToonMaterial({ color: 0xe6f3ff });
+    this._cloudMatPairs.push(
+      { mat: whiteMat, day: 0xffffff, night: 0xa595e0 },
+      { mat: shadeMat, day: 0xe6f3ff, night: 0x6f5cb0 }
+    );
 
     const baseCenter = new THREE.Mesh(puffGeo, whiteMat);
     baseCenter.position.set(0, 0.34, 0);
@@ -416,5 +428,12 @@ class FountainCloud extends StructureBase {
       });
     }
     return spots;
+  }
+
+  setNightMode(isNight) {
+    super.setNightMode(isNight);
+    for (const pair of this._cloudMatPairs) {
+      pair.mat.color.setHex(isNight ? pair.night : pair.day);
+    }
   }
 }

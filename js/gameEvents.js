@@ -58,6 +58,12 @@ Object.assign(MaimaiGame.prototype, {
     if (this.world) {
       this.world.setNightMode(this.isNightWorld);
     }
+    if (this.giantIsland) {
+      this.giantIsland.setNightMode(this.isNightWorld);
+    }
+    if (this.miniGiantRace) {
+      this.miniGiantRace.setNightMode(this.isNightWorld);
+    }
     if (this.sunMoonSpace && !this.sunMoonSpace.swapEvent.active) {
       this.sunMoonSpace.syncNightState(this.isNightWorld);
     }

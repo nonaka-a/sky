@@ -198,6 +198,7 @@ class ShopIsland extends StructureBase {
   }
 
   setNightMode(isNight) {
+    super.setNightMode(isNight);
     if (this.windowMat) {
       this.windowMat.color.setHex(isNight ? 0xffe67a : 0x4b6a94);
     }

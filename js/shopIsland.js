@@ -52,7 +52,7 @@ class ShopIsland extends StructureBase {
     const roofBlueMat = new THREE.MeshToonMaterial({ color: 0x3b9cf0 });
     const roofPinkMat = new THREE.MeshToonMaterial({ color: 0xf0528c });
     const roofMintMat = new THREE.MeshToonMaterial({ color: 0x2ec998 });
-    const windowMat = new THREE.MeshBasicMaterial({ color: 0x4b6a94 });
+    this.windowMat = new THREE.MeshBasicMaterial({ color: 0x4b6a94 });
     const woodMat = new THREE.MeshToonMaterial({ color: 0x9b6542 });
     const woodTopMat = new THREE.MeshToonMaterial({ color: 0xf7e7d4 });
     const goldMat = new THREE.MeshToonMaterial({ color: 0xffd84d });
@@ -113,8 +113,8 @@ class ShopIsland extends StructureBase {
         const wGroup = new THREE.Group();
         wGroup.position.set(Math.sin(ang) * apothem, wallH * 0.54, Math.cos(ang) * apothem);
         wGroup.rotation.y = ang;
-        const rect = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.06), windowMat);
-        const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.06, 10), windowMat);
+        const rect = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.06), this.windowMat);
+        const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.06, 10), this.windowMat);
         arch.rotation.x = Math.PI / 2;
         arch.position.y = 0.29;
         wGroup.add(rect);
@@ -194,6 +194,12 @@ class ShopIsland extends StructureBase {
       const cd = new THREE.Mesh(coinDecoGeo, goldMat);
       cd.position.set(1.15 + i * 0.28, y0 + 1.24, -1.08 + (i % 2) * 0.12);
       this.shopGroup.add(cd);
+    }
+  }
+
+  setNightMode(isNight) {
+    if (this.windowMat) {
+      this.windowMat.color.setHex(isNight ? 0xffe67a : 0x4b6a94);
     }
   }
 

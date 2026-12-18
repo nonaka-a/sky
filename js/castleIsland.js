@@ -56,7 +56,7 @@ class CastleIsland extends StructureBase {
     const roofPinkMat = new THREE.MeshToonMaterial({ color: 0xf25c93 });
     const roofSkyMat = new THREE.MeshToonMaterial({ color: 0x47b4f5 });
     const goldMat = new THREE.MeshToonMaterial({ color: 0xf5b82e });
-    const windowGlowMat = new THREE.MeshBasicMaterial({ color: 0x9ee0ff });
+    this.windowGlowMat = new THREE.MeshBasicMaterial({ color: 0x9ee0ff });
     const carpetMat = new THREE.MeshToonMaterial({ color: 0xeb5288 });
     const floorTileMat = new THREE.MeshToonMaterial({ color: 0xe8d5c8 });
     const woodDarkMat = new THREE.MeshToonMaterial({ color: 0x7a4728 });
@@ -107,7 +107,7 @@ class CastleIsland extends StructureBase {
     }
 
     const addSideWindow = (wx, wz, rotY) => {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.8, 1.2), windowGlowMat);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.8, 1.2), this.windowGlowMat);
       win.position.set(wx, y0 + 2.5, wz);
       win.rotation.y = rotY;
       this.castleGroup.add(win);
@@ -138,7 +138,7 @@ class CastleIsland extends StructureBase {
     portalColR.position.set(1.35, y0 + 0.92, -5.5);
     this.castleGroup.add(portalColR);
 
-    const innerGlow = new THREE.Mesh(new THREE.CircleGeometry(1.18, 24), windowGlowMat);
+    const innerGlow = new THREE.Mesh(new THREE.CircleGeometry(1.18, 24), this.windowGlowMat);
     innerGlow.position.set(0, y0 + 1.8, -5.55);
     this.castleGroup.add(innerGlow);
 
@@ -160,7 +160,7 @@ class CastleIsland extends StructureBase {
       finial.position.set(tx, y0 + height + roofH + radius * 0.14, tz);
       this.castleGroup.add(finial);
 
-      const win = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.42, radius * 0.65, 0.16), windowGlowMat);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.42, radius * 0.65, 0.16), this.windowGlowMat);
       win.position.set(tx, y0 + height * 0.68, tz + radius * 0.98);
       this.castleGroup.add(win);
 
@@ -250,6 +250,12 @@ class CastleIsland extends StructureBase {
 
     this.leftDoorPivot = createDoorLeaf(-1);
     this.rightDoorPivot = createDoorLeaf(1);
+  }
+
+  setNightMode(isNight) {
+    if (this.windowGlowMat) {
+      this.windowGlowMat.color.setHex(isNight ? 0xffe478 : 0x9ee0ff);
+    }
   }
 
   _buildCastleColliders() {

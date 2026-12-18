@@ -18,6 +18,19 @@ class CastleInterior {
     this.doorOpenAngle = Math.PI * 0.58;
     this.isFloorHidden = false;
 
+    this.thetaStart = -0.26;
+    this.thetaTop = -Math.PI * 1.5;
+    this.thetaLandingEnd = this.thetaTop - 0.34;
+    this.thetaDoor = this.thetaTop - 0.25;
+    this.stairInnerR = 11.9;
+    this.stairOuterR = 14.35;
+    this.stairMidR = (this.stairInnerR + this.stairOuterR) * 0.5;
+    this.stairWidth = this.stairOuterR - this.stairInnerR;
+    this.stairTopY = 10.5;
+    this.upperDoorOpenAmount = 0;
+    this.upperDoorPos = new THREE.Vector3();
+    this.upperDoorYaw = 0;
+
     this.reflectionPool = new Map();
     this.transparentCoins = [];
     this.collectedTransparentCoins = new Set();
@@ -26,12 +39,328 @@ class CastleInterior {
     this._createDayNightSky();
     this._createMarbleFloor();
     this._createFloatingDoor();
+    this._createSpiralStairs();
     this._createWarpPortal();
     this._createFlyWarpPortal();
     this._createPinballWarpPortal();
     this._createHideSeekWarpPortal();
     this._createGrandPrixWarpPortal();
     this._createTransparentCoins();
+  }
+
+  _getContinuousTheta(x, z) {
+    let th = Math.atan2(x, z);
+    if (th > 0.2) th -= Math.PI * 2;
+    return th;
+  }
+
+  _getStairSurfaceY(th) {
+    if (th >= this.thetaTop) {
+      const t = THREE.MathUtils.clamp(
+        (this.thetaStart - th) / (this.thetaStart - this.thetaTop),
+        0,
+        1
+      );
+      return t * this.stairTopY;
+    }
+    return this.stairTopY;
+  }
+
+  _createSpiralStairs() {
+    const marbleTopMat = new THREE.MeshToonMaterial({ color: 0xf7f3fb });
+    const marbleSideMat = new THREE.MeshToonMaterial({ color: 0xe6e0f0 });
+    const goldMat = new THREE.MeshToonMaterial({ color: 0xebc25c });
+
+    const reflStairMat = new THREE.MeshBasicMaterial({
+      color: 0xf2ecf8,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.BackSide,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc
+    });
+
+    this.stairGroup = new THREE.Group();
+    this.scene.add(this.stairGroup);
+
+    this.stairReflectGroup = new THREE.Group();
+    this.stairReflectGroup.scale.set(1, -1, 1);
+    this.stairReflectGroup.renderOrder = -1;
+    this.scene.add(this.stairReflectGroup);
+
+    const numSteps = 56;
+    const stepSpan = (this.thetaStart - this.thetaTop) / numSteps;
+    const arcLen = this.stairMidR * stepSpan * 1.18;
+    const stepH = 0.44;
+    const stepGeo = new THREE.BoxGeometry(arcLen, stepH, this.stairWidth);
+    const trimGeo = new THREE.BoxGeometry(arcLen * 1.02, 0.08, 0.09);
+
+    for (let i = 0; i < numSteps; i++) {
+      const th = this.thetaStart - (i + 0.5) * stepSpan;
+      const topY = ((i + 1) / numSteps) * this.stairTopY;
+      const sx = this.stairMidR * Math.sin(th);
+      const sy = topY - stepH * 0.5;
+      const sz = this.stairMidR * Math.cos(th);
+
+      const stepMesh = new THREE.Mesh(stepGeo, i % 2 === 0 ? marbleTopMat : marbleSideMat);
+      stepMesh.position.set(sx, sy, sz);
+      stepMesh.rotation.y = th;
+      stepMesh.matrixAutoUpdate = false;
+      stepMesh.updateMatrix();
+      this.stairGroup.add(stepMesh);
+
+      const trimMesh = new THREE.Mesh(trimGeo, goldMat);
+      trimMesh.position.set(
+        (this.stairInnerR + 0.04) * Math.sin(th),
+        topY - 0.03,
+        (this.stairInnerR + 0.04) * Math.cos(th)
+      );
+      trimMesh.rotation.y = th;
+      trimMesh.matrixAutoUpdate = false;
+      trimMesh.updateMatrix();
+      this.stairGroup.add(trimMesh);
+
+      const reflStep = new THREE.Mesh(stepGeo, reflStairMat);
+      reflStep.position.set(sx, sy, sz);
+      reflStep.rotation.y = th;
+      reflStep.matrixAutoUpdate = false;
+      reflStep.updateMatrix();
+      this.stairReflectGroup.add(reflStep);
+    }
+
+    const landingSegs = 6;
+    const landingSpan = (this.thetaTop - this.thetaLandingEnd) / landingSegs;
+    const landingArcLen = this.stairMidR * landingSpan * 1.24;
+    const landingGeo = new THREE.BoxGeometry(landingArcLen, stepH, this.stairWidth);
+    const landingTrimGeo = new THREE.BoxGeometry(landingArcLen * 1.02, 0.08, 0.09);
+
+    for (let i = 0; i < landingSegs; i++) {
+      const th = this.thetaTop - (i + 0.5) * landingSpan;
+      const sx = this.stairMidR * Math.sin(th);
+      const sy = this.stairTopY - stepH * 0.5;
+      const sz = this.stairMidR * Math.cos(th);
+
+      const lMesh = new THREE.Mesh(landingGeo, marbleTopMat);
+      lMesh.position.set(sx, sy, sz);
+      lMesh.rotation.y = th;
+      lMesh.matrixAutoUpdate = false;
+      lMesh.updateMatrix();
+      this.stairGroup.add(lMesh);
+
+      const lTrim = new THREE.Mesh(landingTrimGeo, goldMat);
+      lTrim.position.set(
+        (this.stairInnerR + 0.04) * Math.sin(th),
+        this.stairTopY - 0.03,
+        (this.stairInnerR + 0.04) * Math.cos(th)
+      );
+      lTrim.rotation.y = th;
+      lTrim.matrixAutoUpdate = false;
+      lTrim.updateMatrix();
+      this.stairGroup.add(lTrim);
+
+      const reflLanding = new THREE.Mesh(landingGeo, reflStairMat);
+      reflLanding.position.set(sx, sy, sz);
+      reflLanding.rotation.y = th;
+      reflLanding.matrixAutoUpdate = false;
+      reflLanding.updateMatrix();
+      this.stairReflectGroup.add(reflLanding);
+    }
+
+    const fwdX = -Math.cos(this.thetaDoor);
+    const fwdZ = Math.sin(this.thetaDoor);
+    this.upperDoorPos.set(
+      this.stairMidR * Math.sin(this.thetaDoor),
+      this.stairTopY,
+      this.stairMidR * Math.cos(this.thetaDoor)
+    );
+    this.upperDoorYaw = Math.atan2(fwdX, fwdZ);
+
+    const stoneMat = new THREE.MeshToonMaterial({ color: 0xf6f2fa });
+    const stoneTrimMat = new THREE.MeshToonMaterial({ color: 0xe6d8eb });
+    const woodDarkMat = new THREE.MeshToonMaterial({ color: 0x7a4728 });
+    const woodFrameMat = new THREE.MeshToonMaterial({ color: 0x522b14 });
+    const metalBeltMat = new THREE.MeshToonMaterial({ color: 0xd9a838 });
+    const sunGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xfff5d4,
+      side: THREE.DoubleSide
+    });
+
+    this.upperDoorGroup = new THREE.Group();
+    this.upperDoorGroup.position.copy(this.upperDoorPos);
+    this.upperDoorGroup.rotation.y = this.upperDoorYaw;
+    this.upperDoorGroup.scale.setScalar(0.68);
+    this.scene.add(this.upperDoorGroup);
+
+    const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.1, 0.75), stoneMat);
+    pillarL.position.set(-1.82, 2.05, 0);
+    this.upperDoorGroup.add(pillarL);
+
+    const pillarR = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.1, 0.75), stoneMat);
+    pillarR.position.set(1.82, 2.05, 0);
+    this.upperDoorGroup.add(pillarR);
+
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.65, 0.85), stoneTrimMat);
+    lintel.position.set(0, 4.15, 0);
+    this.upperDoorGroup.add(lintel);
+
+    const topGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), goldMat);
+    topGem.position.set(0, 4.72, 0);
+    topGem.scale.set(1.0, 1.2, 0.55);
+    this.upperDoorGroup.add(topGem);
+
+    const portalGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 3.65), sunGlowMat);
+    portalGlow.position.set(0, 1.85, 0.18);
+    this.upperDoorGroup.add(portalGlow);
+
+    const doorWidth = 1.47;
+    const doorHeight = 3.56;
+    const doorDepth = 0.22;
+
+    const buildUpperLeaves = (parentGroup, isReflection = false) => {
+      const makeMat = (mat) => {
+        if (!isReflection) return mat;
+        return new THREE.MeshBasicMaterial({
+          color: mat.color.getHex(),
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false,
+          depthTest: true,
+          side: THREE.BackSide,
+          stencilWrite: true,
+          stencilRef: 1,
+          stencilFunc: THREE.EqualStencilFunc
+        });
+      };
+
+      const mDark = makeMat(woodDarkMat);
+      const mFrame = makeMat(woodFrameMat);
+      const mBelt = makeMat(metalBeltMat);
+      const mGold = makeMat(goldMat);
+
+      const createLeaf = (side) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 1.485, 0, -0.14);
+
+        const dir = -side;
+        const leafGroup = new THREE.Group();
+        leafGroup.position.set(dir * (doorWidth * 0.5), doorHeight * 0.5, 0);
+        pivot.add(leafGroup);
+
+        const frameThick = 0.14;
+
+        leafGroup.add(
+          new THREE.Mesh(
+            new THREE.BoxGeometry(doorWidth - frameThick * 1.8, doorHeight - frameThick * 2.0, doorDepth),
+            mDark
+          )
+        );
+
+        const innerSpanW = doorWidth - frameThick * 2;
+        const topF = new THREE.Mesh(new THREE.BoxGeometry(innerSpanW, frameThick, doorDepth + 0.04), mFrame);
+        topF.position.y = doorHeight * 0.5 - frameThick * 0.5;
+        leafGroup.add(topF);
+
+        const botF = new THREE.Mesh(new THREE.BoxGeometry(innerSpanW, frameThick * 1.2, doorDepth + 0.04), mFrame);
+        botF.position.y = -doorHeight * 0.5 + frameThick * 0.6;
+        leafGroup.add(botF);
+
+        const outerS = new THREE.Mesh(new THREE.BoxGeometry(frameThick, doorHeight, doorDepth + 0.04), mFrame);
+        outerS.position.x = -dir * (doorWidth * 0.5 - frameThick * 0.5);
+        leafGroup.add(outerS);
+
+        const innerS = new THREE.Mesh(new THREE.BoxGeometry(frameThick, doorHeight, doorDepth + 0.04), mFrame);
+        innerS.position.x = dir * (doorWidth * 0.5 - frameThick * 0.5);
+        leafGroup.add(innerS);
+
+        for (const by of [-0.88, 0.82]) {
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(doorWidth - 0.04, 0.18, doorDepth + 0.06), mBelt);
+          strap.position.y = by;
+          leafGroup.add(strap);
+        }
+
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 8, 16), mGold);
+        ring.position.set(dir * (doorWidth * 0.5 - 0.28), -0.22, -doorDepth * 0.5 - 0.05);
+        leafGroup.add(ring);
+
+        parentGroup.add(pivot);
+        return pivot;
+      };
+
+      return {
+        left: createLeaf(-1),
+        right: createLeaf(1)
+      };
+    };
+
+    const upperLeaves = buildUpperLeaves(this.upperDoorGroup, false);
+    this.upperLeftDoorPivot = upperLeaves.left;
+    this.upperRightDoorPivot = upperLeaves.right;
+
+    this.upperDoorReflectGroup = new THREE.Group();
+    this.upperDoorReflectGroup.position.set(this.upperDoorPos.x, -this.stairTopY, this.upperDoorPos.z);
+    this.upperDoorReflectGroup.rotation.y = this.upperDoorYaw;
+    this.upperDoorReflectGroup.scale.set(0.68, -0.68, 0.68);
+    this.upperDoorReflectGroup.renderOrder = -1;
+    this.scene.add(this.upperDoorReflectGroup);
+
+    const reflStoneMat = new THREE.MeshBasicMaterial({
+      color: 0xf6f2fa,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.BackSide,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.EqualStencilFunc
+    });
+
+    const urpL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.1, 0.75), reflStoneMat);
+    urpL.position.set(-1.82, 2.05, 0);
+    this.upperDoorReflectGroup.add(urpL);
+
+    const urpR = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.1, 0.75), reflStoneMat);
+    urpR.position.set(1.82, 2.05, 0);
+    this.upperDoorReflectGroup.add(urpR);
+
+    const urLintel = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.65, 0.85), reflStoneMat);
+    urLintel.position.set(0, 4.15, 0);
+    this.upperDoorReflectGroup.add(urLintel);
+
+    const reflUpperLeaves = buildUpperLeaves(this.upperDoorReflectGroup, true);
+    this.reflUpperLeftDoorPivot = reflUpperLeaves.left;
+    this.reflUpperRightDoorPivot = reflUpperLeaves.right;
+  }
+
+  isPlayerInUpperDoor(pos) {
+    if (!pos || this.upperDoorOpenAmount < 0.55) return false;
+    const dy = pos.y - this.stairTopY;
+    if (dy < -0.5 || dy > 3.2) return false;
+    const dx = pos.x - this.upperDoorPos.x;
+    const dz = pos.z - this.upperDoorPos.z;
+    const cosY = Math.cos(this.upperDoorYaw);
+    const sinY = Math.sin(this.upperDoorYaw);
+    const lx = dx * cosY - dz * sinY;
+    const lz = dx * sinY + dz * cosY;
+    return Math.abs(lx) < 1.05 && lz >= -0.15 && lz <= 1.25;
+  }
+
+  getUpperDoorSpawnInfo(playerRadius = 0.6) {
+    const cosY = Math.cos(this.upperDoorYaw);
+    const sinY = Math.sin(this.upperDoorYaw);
+    const localZ = -1.75;
+    const spawnPos = new THREE.Vector3(
+      this.upperDoorPos.x + localZ * sinY,
+      this.stairTopY + playerRadius,
+      this.upperDoorPos.z + localZ * cosY
+    );
+    return {
+      position: spawnPos,
+      facingYaw: this.upperDoorYaw + Math.PI
+    };
   }
 
   _createLighting() {
@@ -56,9 +385,9 @@ class CastleInterior {
         dayBot: { value: new THREE.Color(0xe6f8ff) },
         twilightCol: { value: new THREE.Color(0xc58be8) },
         twilightHorizon: { value: new THREE.Color(0xffb5c8) },
-        nightTop: { value: new THREE.Color(0x0a0f2c) },
-        nightMid: { value: new THREE.Color(0x182557) },
-        nightBot: { value: new THREE.Color(0x28356e) }
+        nightTop: { value: new THREE.Color(0x160a38) },
+        nightMid: { value: new THREE.Color(0x2f1a6b) },
+        nightBot: { value: new THREE.Color(0x502c94) }
       },
       vertexShader: `
         varying vec3 vDir;
@@ -1277,6 +1606,8 @@ class CastleInterior {
     this.floorBaseMesh.visible = !hideFloor;
     this.floorRimMesh.visible = !hideFloor;
     this.doorReflectGroup.visible = !hideFloor;
+    this.stairReflectGroup.visible = !hideFloor;
+    this.upperDoorReflectGroup.visible = !hideFloor;
     this.portalReflectGroup.visible = !hideFloor;
     this.flyPortalReflectGroup.visible = !hideFloor;
     this.pinballPortalReflectGroup.visible = !hideFloor;
@@ -1297,6 +1628,12 @@ class CastleInterior {
     this.rightDoorPivot.rotation.y = 0;
     this.reflLeftDoorPivot.rotation.y = 0;
     this.reflRightDoorPivot.rotation.y = 0;
+
+    this.upperDoorOpenAmount = 0;
+    this.upperLeftDoorPivot.rotation.y = 0;
+    this.upperRightDoorPivot.rotation.y = 0;
+    this.reflUpperLeftDoorPivot.rotation.y = 0;
+    this.reflUpperRightDoorPivot.rotation.y = 0;
   }
 
   update(dt, playerPos, partnerPos, localPlayer, remotePlayer, isPartnerInCastle) {
@@ -1386,6 +1723,29 @@ class CastleInterior {
     this.reflLeftDoorPivot.rotation.y = this.doorOpenAngle * eased;
     this.reflRightDoorPivot.rotation.y = -this.doorOpenAngle * eased;
 
+    // 階段上の扉の自動開閉
+    const getUpperDist = (pos) => {
+      if (!pos) return Infinity;
+      const dy = pos.y - this.stairTopY;
+      if (dy < -2.2 || dy > 4.5) return Infinity;
+      return Math.hypot(pos.x - this.upperDoorPos.x, pos.z - this.upperDoorPos.z);
+    };
+    const minUpperDist = Math.min(getUpperDist(playerPos), getUpperDist(partnerPos));
+    const upperShouldOpen = this.upperDoorOpenAmount > 0.5 ? minUpperDist < 6.2 : minUpperDist < 5.0;
+    const upperTarget = upperShouldOpen ? 1.0 : 0.0;
+    const upperSpeed = upperShouldOpen ? 3.2 : 2.4;
+    if (this.upperDoorOpenAmount < upperTarget) {
+      this.upperDoorOpenAmount = Math.min(upperTarget, this.upperDoorOpenAmount + dt * upperSpeed);
+    } else if (this.upperDoorOpenAmount > upperTarget) {
+      this.upperDoorOpenAmount = Math.max(upperTarget, this.upperDoorOpenAmount - dt * upperSpeed);
+    }
+
+    const upperEased = this.upperDoorOpenAmount * this.upperDoorOpenAmount * (3 - 2 * this.upperDoorOpenAmount);
+    this.upperLeftDoorPivot.rotation.y = this.doorOpenAngle * upperEased;
+    this.upperRightDoorPivot.rotation.y = -this.doorOpenAngle * upperEased;
+    this.reflUpperLeftDoorPivot.rotation.y = this.doorOpenAngle * upperEased;
+    this.reflUpperRightDoorPivot.rotation.y = -this.doorOpenAngle * upperEased;
+
     // 床面へのプレイヤー反射を同期
     this._syncPlayerReflection('local', localPlayer, true);
     this._syncPlayerReflection('remote', remotePlayer, !!(remotePlayer && isPartnerInCastle));
@@ -1402,6 +1762,79 @@ class CastleInterior {
       pos.y = radius;
       if (vel.y < 0) vel.y = 0;
       hitGround = true;
+    }
+
+    // 螺旋階段・踊り場のスロープ当たり判定（内側は開放して落ちたら下の床へ）
+    if (horizDist >= this.stairInnerR - radius * 0.45 && horizDist <= this.stairOuterR + radius * 0.65) {
+      const th = this._getContinuousTheta(pos.x, pos.z);
+      if (th <= this.thetaStart + 0.08 && th >= this.thetaLandingEnd - 0.06) {
+        const surfY = this._getStairSurfaceY(th);
+        if (pos.y - radius <= surfY + 0.14 && pos.y >= surfY - 0.95 && vel.y <= 3.5) {
+          if (vel.y < hardLandingVn) hardLandingVn = vel.y;
+          pos.y = surfY + radius;
+          if (vel.y < 0) vel.y = 0;
+          hitGround = true;
+        } else if (pos.y < surfY - 0.48 && pos.y + radius > surfY - 0.62 && vel.y > 0) {
+          pos.y = surfY - 0.62 - radius;
+          vel.y = 0;
+        }
+      }
+    }
+
+    // 上のドア（石柱・閉じた扉）の当たり判定
+    if (pos.y + radius > this.stairTopY - 0.2 && pos.y - radius < this.stairTopY + 3.4) {
+      const dxD = pos.x - this.upperDoorPos.x;
+      const dzD = pos.z - this.upperDoorPos.z;
+      const cosY = Math.cos(this.upperDoorYaw);
+      const sinY = Math.sin(this.upperDoorYaw);
+      let lx = dxD * cosY - dzD * sinY;
+      let lz = dxD * sinY + dzD * cosY;
+      let lvx = vel.x * cosY - vel.z * sinY;
+      let lvz = vel.x * sinY + vel.z * cosY;
+
+      const s = 0.68;
+      const pillars = [
+        { minX: -2.15 * s, maxX: -1.49 * s, minZ: -0.38 * s, maxZ: 0.38 * s },
+        { minX: 1.49 * s, maxX: 2.15 * s, minZ: -0.38 * s, maxZ: 0.38 * s }
+      ];
+      for (const col of pillars) {
+        const qx = THREE.MathUtils.clamp(lx, col.minX, col.maxX);
+        const qz = THREE.MathUtils.clamp(lz, col.minZ, col.maxZ);
+        const dx = lx - qx;
+        const dz = lz - qz;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < radius * radius && distSq > 0.000001) {
+          const dist = Math.sqrt(distSq);
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const pen = radius - dist;
+          lx += nx * pen;
+          lz += nz * pen;
+          const vn = lvx * nx + lvz * nz;
+          if (vn < 0) {
+            lvx -= nx * vn;
+            lvz -= nz * vn;
+          }
+        }
+      }
+
+      if (this.upperDoorOpenAmount < 0.55 && pos.y < this.stairTopY + 2.8) {
+        const doorPlaneZ = -0.25 * s;
+        if (Math.abs(lx) < 1.55 * s && lz + radius > doorPlaneZ) {
+          lz = doorPlaneZ - radius;
+          if (lvz > 0) lvz = 0;
+        }
+      }
+
+      if (lz + radius > 0.85) {
+        lz = 0.85 - radius;
+        if (lvz > 0) lvz = 0;
+      }
+
+      pos.x = this.upperDoorPos.x + (lx * cosY + lz * sinY);
+      pos.z = this.upperDoorPos.z + (-lx * sinY + lz * cosY);
+      vel.x = lvx * cosY + lvz * sinY;
+      vel.z = -lvx * sinY + lvz * cosY;
     }
 
     // 扉の左右の石柱の押し出し
@@ -1444,8 +1877,8 @@ class CastleInterior {
       }
     }
 
-    // 外周の見えない壁（扉の開口部正面の脱出ゾーンを除き、丸い床から絶対に落ちない）
-    const inDoorwayCorridor = pos.z > this.floorRadius - 2.0 && Math.abs(pos.x) < 1.42 && this.openAmount >= 0.55;
+    // 外周の見えない壁（扉の開口部正面の脱出ゾーンを除き、丸い床・階段外周から絶対に落ちない）
+    const inDoorwayCorridor = pos.y < 4.2 && pos.z > this.floorRadius - 2.0 && Math.abs(pos.x) < 1.42 && this.openAmount >= 0.55;
     if (!inDoorwayCorridor) {
       const maxWalkR = this.floorRadius - radius - 0.15;
       const d = Math.hypot(pos.x, pos.z);
@@ -1467,9 +1900,24 @@ class CastleInterior {
 
   getShadowGroundInfo(px, py, pz) {
     if (this.isFloorHidden) return null;
-    if (Math.hypot(px, pz) <= this.floorRadius && py + 0.3 >= 0) {
-      return { y: 0, normal: new THREE.Vector3(0, 1, 0) };
+    const horizDist = Math.hypot(px, pz);
+    let bestY = null;
+
+    if (horizDist <= this.floorRadius && py + 0.3 >= 0) {
+      bestY = 0;
     }
-    return null;
+
+    if (horizDist >= this.stairInnerR - 0.2 && horizDist <= this.stairOuterR + 0.2) {
+      const th = this._getContinuousTheta(px, pz);
+      if (th <= this.thetaStart + 0.05 && th >= this.thetaLandingEnd - 0.04) {
+        const sy = this._getStairSurfaceY(th);
+        if (sy <= py + 0.3 && (bestY === null || sy > bestY)) {
+          bestY = sy;
+        }
+      }
+    }
+
+    if (bestY === null) return null;
+    return { y: bestY, normal: new THREE.Vector3(0, 1, 0) };
   }
 }

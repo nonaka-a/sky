@@ -94,6 +94,92 @@ Object.assign(MaimaiGame.prototype, {
     }, 220);
   },
 
+  _enterSunMoonSpace() {
+    if (this.isAreaTransitioning || this.currentArea === 'sun_moon') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.isTouchingSunMoon = false;
+    this.isSunMoonAsking = false;
+    this.sunMoonTalkPhase = 0;
+    this.sunMoonTalkCooldown = 0;
+    this.ui.hideDialogue();
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this._ensureSunMoonSpace();
+      this.sunMoonSpace.syncNightState(this.isNightWorld);
+      this.sunMoonSpace.resetDoor();
+      this.currentArea = 'sun_moon';
+      this.sound.setBgmMode('default');
+      this.ui.hideSliderTimer();
+      this.player.setScene(this.sunMoonSpace.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.sunMoonSpace.scene);
+      }
+
+      this._syncWingsButtonAndEquip();
+      const spawnPos = this.sunMoonSpace.getSpawnPosition(this.player.radius);
+      this.player.facingYaw = Math.PI;
+      this.player.resetTo(spawnPos);
+      this.camYaw = 0;
+      this.camPitch = 0.22;
+      this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
+      this._updateCamera(1.0);
+      this.sunMoonSpace.updateDoorVisibility(this.camera.position, this.camLookTarget, 1.0);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 220);
+  },
+
+  _exitSunMoonSpaceToCastle() {
+    if (this.isAreaTransitioning || this.currentArea !== 'sun_moon') return;
+    this.isAreaTransitioning = true;
+    this.areaPortalCooldown = 1.2;
+    this.player.isRidingPartner = false;
+    this._ridingGiantMaimai = null;
+    this.giantIntro.active = false;
+    this.isTouchingSunMoon = false;
+    this.isSunMoonAsking = false;
+    this.sunMoonTalkPhase = 0;
+    this.ui.hideDialogue();
+    this.ui.setRespawnFlash(true);
+    this.sound.playRespawn();
+    this.sendSe('respawn');
+
+    setTimeout(() => {
+      this._ensureCastleInterior();
+      this.currentArea = 'castle';
+      this.sound.setBgmMode('default');
+      this.ui.hideSliderTimer();
+      this.player.setScene(this.castleInterior.scene);
+      if (this.remotePlayer) {
+        this.remotePlayer.setScene(this.castleInterior.scene);
+      }
+
+      this._syncWingsButtonAndEquip();
+      this.castleInterior.resetDoor();
+      const upperSpawn = this.castleInterior.getUpperDoorSpawnInfo(this.player.radius);
+      this.player.facingYaw = upperSpawn.facingYaw;
+      this.player.resetTo(upperSpawn.position);
+      this.camYaw = upperSpawn.facingYaw + Math.PI;
+      this.camPitch = 0.24;
+      this.camLookTarget.set(upperSpawn.position.x, upperSpawn.position.y + 0.9, upperSpawn.position.z);
+      this._updateCamera(1.0);
+      this.castleInterior.updateFloorVisibility(this.camera.position, this.camLookTarget);
+      this.sendStatePacket();
+
+      this.ui.setRespawnFlash(false);
+      this.isAreaTransitioning = false;
+    }, 220);
+  },
+
   _enterGiantIsland() {
     if (this.isAreaTransitioning || this.currentArea === 'giant_island') return;
     this.isAreaTransitioning = true;

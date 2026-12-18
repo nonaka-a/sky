@@ -56,6 +56,16 @@ class CloudBuildingBuilder {
     this.doorArchGeo.rotateX(Math.PI / 2);
   }
 
+  setNightMode(isNight) {
+    if (isNight) {
+      this.windowMat.color.setHex(0xffe67a);
+      this.doorMat.color.setHex(0xffc966);
+    } else {
+      this.windowMat.color.setHex(0x4b6a94);
+      this.doorMat.color.setHex(0x7aa9cc);
+    }
+  }
+
   _hash(seed) {
     const n = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
     return n - Math.floor(n);

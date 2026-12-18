@@ -21,6 +21,8 @@ class UIManager {
     this.dialogueAvatarGiantRed = document.getElementById('dialogue-avatar-giant-red');
     this.dialogueAvatarTransparent = document.getElementById('dialogue-avatar-transparent');
     this.dialogueAvatarWhite = document.getElementById('dialogue-avatar-white');
+    this.dialogueAvatarSun = document.getElementById('dialogue-avatar-sun');
+    this.dialogueAvatarMoon = document.getElementById('dialogue-avatar-moon');
     this.dialogueChoices = document.getElementById('dialogue-choices');
     this.dialogueTapHint = document.getElementById('dialogue-tap-hint');
     this.btnDialogueYes = document.getElementById('btn-dialogue-yes');
@@ -499,6 +501,11 @@ class UIManager {
         game.acceptGiantRace();
         return;
       }
+      if (game.isSunMoonAsking) {
+        game.sound.playClick();
+        game.acceptSunMoonSwap();
+        return;
+      }
       if (!game.isStarAsking) return;
       game.sound.playStarGreet();
       game.acceptStarTag();
@@ -537,6 +544,11 @@ class UIManager {
       if (game.isGiantRedAsking && game.giantRedTalkPhase === 2) {
         game.sound.playClick();
         game.declineGiantRace();
+        return;
+      }
+      if (game.isSunMoonAsking) {
+        game.sound.playClick();
+        game.declineSunMoonSwap();
         return;
       }
       if (!game.isStarAsking) return;
@@ -1111,6 +1123,8 @@ class UIManager {
     const isGiantRed = speaker === 'giant_red';
     const isTransparent = speaker === 'transparent';
     const isWhite = speaker === 'white';
+    const isSun = speaker === 'sun';
+    const isMoon = speaker === 'moon';
     const isNarration = speaker === 'narration';
     this.dialogueBox.classList.toggle('star', isStar);
     this.dialogueBox.classList.toggle('purple', isPurple);
@@ -1119,6 +1133,8 @@ class UIManager {
     this.dialogueBox.classList.toggle('giantRed', isGiantRed);
     this.dialogueBox.classList.toggle('transparent', isTransparent);
     this.dialogueBox.classList.toggle('white', isWhite);
+    this.dialogueBox.classList.toggle('sun', isSun);
+    this.dialogueBox.classList.toggle('moon', isMoon);
     this.dialogueBox.classList.toggle('narration', isNarration);
     this.dialogueBox.classList.toggle('clickable', !!clickable);
     this._isDialogueClickable = !!clickable;
@@ -1141,9 +1157,13 @@ class UIManager {
                       ? 'デカあかまいまい'
                       : (isTransparent
                           ? 'とうめいまいまい'
-                          : (isWhite ? 'しろまいまい' : 'ハートちゃん'))))));
+                          : (isWhite
+                              ? 'しろまいまい'
+                              : (isSun
+                                  ? 'たいよう'
+                                  : (isMoon ? '月' : 'ハートちゃん'))))))));
 
-    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel || isGiantRed || isTransparent || isWhite || isNarration);
+    this.dialogueAvatarHeart.classList.toggle('hidden', isStar || isPurple || isPink || isAngel || isGiantRed || isTransparent || isWhite || isSun || isMoon || isNarration);
     this.dialogueAvatarStar.classList.toggle('hidden', !isStar);
     this.dialogueAvatarPurple.classList.toggle('hidden', !isPurple);
     this.dialogueAvatarPink.classList.toggle('hidden', !isPink);
@@ -1156,6 +1176,12 @@ class UIManager {
     }
     if (this.dialogueAvatarWhite) {
       this.dialogueAvatarWhite.classList.toggle('hidden', !isWhite);
+    }
+    if (this.dialogueAvatarSun) {
+      this.dialogueAvatarSun.classList.toggle('hidden', !isSun);
+    }
+    if (this.dialogueAvatarMoon) {
+      this.dialogueAvatarMoon.classList.toggle('hidden', !isMoon);
     }
 
     this.dialogueText.textContent = '';

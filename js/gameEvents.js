@@ -37,6 +37,35 @@ Object.assign(MaimaiGame.prototype, {
     } catch (e) {}
   },
 
+  _loadNightMode() {
+    try {
+      return !!(window.localStorage && window.localStorage.getItem('maimai_world_night') === '1');
+    } catch (e) {}
+    return false;
+  },
+
+  _saveNightMode() {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem('maimai_world_night', this.isNightWorld ? '1' : '0');
+      }
+    } catch (e) {}
+  },
+
+  setNightWorld(isNight, broadcast = false) {
+    this.isNightWorld = !!isNight;
+    this._saveNightMode();
+    if (this.world) {
+      this.world.setNightMode(this.isNightWorld);
+    }
+    if (this.sunMoonSpace && !this.sunMoonSpace.swapEvent.active) {
+      this.sunMoonSpace.syncNightState(this.isNightWorld);
+    }
+    if (broadcast && this.network && this.network.isConnected) {
+      this.network.send({ type: 'night_mode', nw: this.isNightWorld ? 1 : 0 });
+    }
+  },
+
   addSky(amount) {
     if (!amount || amount <= 0) return;
     this.skyCount += amount;
@@ -287,6 +316,33 @@ Object.assign(MaimaiGame.prototype, {
 
   onDialogueTap() {
     if (!this.isPlaying || this.isPaused) return;
+    if (this.isSunMoonAsking && this.sunMoonTalkPhase === 1) {
+      this.sound.playClick();
+      this.sunMoonTalkPhase = 2;
+      const isMoonNow = this.sunMoonSpace ? this.sunMoonSpace.isNight : this.isNightWorld;
+      if (isMoonNow) {
+        this.ui.showDialogue(
+          'わたしは会ったことないんだけど、\n昼を作る「たいよう」もいるんだよ。\nかれにかわる？',
+          0,
+          'moon',
+          true,
+          'うん',
+          'またこんど',
+          false
+        );
+      } else {
+        this.ui.showDialogue(
+          'わたしは会ったことないんだが、\n夜を作る「月」もいるんだよ。\nかのじょにかわろうか？',
+          0,
+          'sun',
+          true,
+          'うん',
+          'またこんど',
+          false
+        );
+      }
+      return;
+    }
     if (this.isWhiteBroomTransitionReady) {
       this.isWhiteBroomTransitionReady = false;
       this.sound.playClick();
@@ -428,6 +484,37 @@ Object.assign(MaimaiGame.prototype, {
         false
       );
     }
+  },
+
+  acceptSunMoonSwap() {
+    if (!this.isSunMoonAsking || !this.sunMoonSpace) return;
+    this.isSunMoonAsking = false;
+    this.sunMoonTalkPhase = 0;
+    this.ui.hideDialogue();
+
+    const toNight = !this.sunMoonSpace.isNight;
+    this.controls.reset();
+    this.player.clearJumpCharge();
+    this.player.isRidingPartner = false;
+    this.player.velocity.set(0, 0, 0);
+    this.ui.setSunglassesOverlay(false);
+    this.ui.setCutsceneMode(true);
+
+    this.sunMoonSpace.startSwapCutscene(toNight, (newIsNight) => {
+      this.setNightWorld(newIsNight, true);
+      if (this.isPlaying) {
+        this.ui.setCutsceneMode(false);
+        this._syncWingsButtonAndEquip();
+      }
+      this.sunMoonTalkCooldown = 1.8;
+    });
+  },
+
+  declineSunMoonSwap() {
+    this.isSunMoonAsking = false;
+    this.sunMoonTalkPhase = 0;
+    this.sunMoonTalkCooldown = 1.5;
+    this.ui.hideDialogue();
   },
 
   acceptGiantRace() {

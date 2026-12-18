@@ -86,6 +86,7 @@ Object.assign(MaimaiGame.prototype, {
         this.network.send({
           type: 'welcome',
           wt: this.world.time,
+          nw: this.isNightWorld ? 1 : 0,
           ar: this.currentArea,
           hp: [this.player.position.x, this.player.position.y, this.player.position.z],
           hc: this.player.chatText,
@@ -119,19 +120,24 @@ Object.assign(MaimaiGame.prototype, {
 
       if (data.type === 'welcome' && this.gameMode === 'guest') {
         this.world.syncTime(data.wt);
+        if (typeof data.nw !== 'undefined') {
+          this.setNightWorld(!!data.nw, false);
+        }
         this.remoteHeartState = data.heart;
         this.remoteStarState = data.star;
         if (data.giant) this.remoteGiantState = data.giant;
         const hostArea =
           data.ar === 'castle'
             ? 'castle'
-            : data.ar === 'giant_island'
-              ? 'giant_island'
-              : data.ar === 'rain_land'
-                ? 'rain_land'
-                : data.ar === 'mini_skySlider'
-                  ? 'mini_skySlider'
-                  : 'sky';
+            : data.ar === 'sun_moon'
+              ? 'sun_moon'
+              : data.ar === 'giant_island'
+                ? 'giant_island'
+                : data.ar === 'rain_land'
+                  ? 'rain_land'
+                  : data.ar === 'mini_skySlider'
+                    ? 'mini_skySlider'
+                    : 'sky';
         this.remoteArea = hostArea;
 
         if (hostArea === 'castle') {
@@ -143,6 +149,18 @@ Object.assign(MaimaiGame.prototype, {
           const spawnPos = data.hp
             ? new THREE.Vector3(data.hp[0] + 1.2, Math.max(0.6, data.hp[1]), data.hp[2] - 0.8)
             : new THREE.Vector3(1.2, 0.6, 10.5);
+          this.player.resetTo(spawnPos);
+          this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
+        } else if (hostArea === 'sun_moon') {
+          this._ensureSunMoonSpace();
+          this.sunMoonSpace.syncNightState(this.isNightWorld);
+          this.currentArea = 'sun_moon';
+          this.ui.hideSliderTimer();
+          this.player.setScene(this.sunMoonSpace.scene);
+          if (this.remotePlayer) this.remotePlayer.setScene(this.sunMoonSpace.scene);
+          const spawnPos = data.hp
+            ? new THREE.Vector3(data.hp[0] + 1.2, Math.max(this.player.radius, data.hp[1]), data.hp[2] - 0.8)
+            : this.sunMoonSpace.getSpawnPosition(this.player.radius);
           this.player.resetTo(spawnPos);
           this.camLookTarget.set(spawnPos.x, spawnPos.y + 0.9, spawnPos.z);
         } else if (hostArea === 'giant_island') {
@@ -200,28 +218,37 @@ Object.assign(MaimaiGame.prototype, {
             this.remotePlayer.setChatText(data.hc);
           }
         }
+      } else if (data.type === 'night_mode') {
+        const nextNight = !!data.nw;
+        this.setNightWorld(nextNight, false);
+        if (this.isPlaying) {
+          this.ui.showToast(nextNight ? '空が夜になったよ！' : '空が昼になったよ！', 2.8);
+          this.sound.playStarWin(0.8);
+        }
       } else if (data.type === 'state') {
         if (data.ar) {
           this.remoteArea =
             data.ar === 'castle'
               ? 'castle'
-              : data.ar === 'giant_island'
-                ? 'giant_island'
-                : data.ar === 'rain_land'
-                  ? 'rain_land'
-                  : data.ar === 'mini_skySlider'
-                    ? 'mini_skySlider'
-                    : data.ar === 'mini_flyContest'
-                      ? 'mini_flyContest'
-                      : data.ar === 'mini_pinball'
-                        ? 'mini_pinball'
-                        : data.ar === 'mini_giantRace'
-                          ? 'mini_giantRace'
-                          : data.ar === 'mini_hideSeek'
-                            ? 'mini_hideSeek'
-                            : data.ar === 'mini_magicalGrandPrix'
-                              ? 'mini_magicalGrandPrix'
-                              : 'sky';
+              : data.ar === 'sun_moon'
+                ? 'sun_moon'
+                : data.ar === 'giant_island'
+                  ? 'giant_island'
+                  : data.ar === 'rain_land'
+                    ? 'rain_land'
+                    : data.ar === 'mini_skySlider'
+                      ? 'mini_skySlider'
+                      : data.ar === 'mini_flyContest'
+                        ? 'mini_flyContest'
+                        : data.ar === 'mini_pinball'
+                          ? 'mini_pinball'
+                          : data.ar === 'mini_giantRace'
+                            ? 'mini_giantRace'
+                            : data.ar === 'mini_hideSeek'
+                              ? 'mini_hideSeek'
+                              : data.ar === 'mini_magicalGrandPrix'
+                                ? 'mini_magicalGrandPrix'
+                                : 'sky';
         }
         if (this.remotePlayer) {
           this.remotePlayer.applyRemoteState(data);
@@ -336,6 +363,9 @@ Object.assign(MaimaiGame.prototype, {
     this.isTouchingRainExit = false;
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
+    this.isTouchingSunMoon = false;
+    this.isSunMoonAsking = false;
+    this.sunMoonTalkPhase = 0;
     this.ui.hideDialogue();
     this.giantIntro.active = false;
 
@@ -348,6 +378,25 @@ Object.assign(MaimaiGame.prototype, {
       this.remotePlayer.setScene(this.castleInterior.scene);
       const rp = this.remotePlayer.position;
       const clampedDist = Math.min(this.castleInterior.floorRadius - 2.0, Math.hypot(rp.x, rp.z));
+      const ang = Math.atan2(rp.z, rp.x);
+      const target = new THREE.Vector3(
+        Math.cos(ang) * clampedDist,
+        Math.max(this.player.radius, rp.y + 0.8),
+        Math.sin(ang) * clampedDist
+      );
+      this._syncWingsButtonAndEquip();
+      this.player.resetTo(target);
+      this.camLookTarget.set(target.x, target.y + 0.9, target.z);
+    } else if (this.remoteArea === 'sun_moon') {
+      this._ensureSunMoonSpace();
+      this.sunMoonSpace.syncNightState(this.isNightWorld);
+      this.currentArea = 'sun_moon';
+      this.sound.setBgmMode('default');
+      this.ui.hideSliderTimer();
+      this.player.setScene(this.sunMoonSpace.scene);
+      this.remotePlayer.setScene(this.sunMoonSpace.scene);
+      const rp = this.remotePlayer.position;
+      const clampedDist = Math.min(this.sunMoonSpace.cloudRadius - 2.0, Math.hypot(rp.x, rp.z));
       const ang = Math.atan2(rp.z, rp.x);
       const target = new THREE.Vector3(
         Math.cos(ang) * clampedDist,

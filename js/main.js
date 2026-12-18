@@ -6,15 +6,16 @@ class MaimaiGame {
     this.isPaused = false;
     this.isRespawning = false;
 
-    // 通貨（スカイ）と所持アイテム管理
+    // 通貨（スカイ）と所持アイテム・昼夜状態管理
     this.skyCount = this._loadSkyCount();
     this.ownedItems = this._loadOwnedItems();
+    this.isNightWorld = this._loadNightMode();
     this.wingsDesired = false;
     this.sunglassesDesired = false;
     this.isAtShopCounter = false;
     this.isShopAsking = false;
 
-    // エリア管理（'sky' | 'castle' | 'giant_island' | 'rain_land' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball' | 'mini_giantRace' | 'mini_hideSeek' | 'mini_magicBroom'）
+    // エリア管理（'sky' | 'castle' | 'sun_moon' | 'giant_island' | 'rain_land' | 'mini_skySlider' | 'mini_flyContest' | 'mini_pinball' | 'mini_giantRace' | 'mini_hideSeek' | 'mini_magicBroom'）
     this.currentArea = 'sky';
     this.remoteArea = 'sky';
     this.isAreaTransitioning = false;
@@ -40,6 +41,12 @@ class MaimaiGame {
       lines: [],
       index: 0
     };
+
+    // 太陽と月の会話状態
+    this.isTouchingSunMoon = false;
+    this.isSunMoonAsking = false;
+    this.sunMoonTalkPhase = 0;
+    this.sunMoonTalkCooldown = 0;
 
     // 巨人島への飛び込みジャンプ演出状態
     this.giantIntro = {
@@ -147,8 +154,10 @@ class MaimaiGame {
     this.sound = new SoundManager();
     this.network = new NetworkManager();
     this.world = new SkyWorld(this.scene);
+    this.world.setNightMode(this.isNightWorld);
     this.world.gardenIsland.setBeanstalkGrown(!!this.ownedItems.beanstalk_grown);
     this.castleInterior = null;
+    this.sunMoonSpace = null;
     this.giantIsland = null;
     this.rainLand = null;
     this.miniSkySlider = null;
@@ -201,6 +210,13 @@ class MaimaiGame {
       this.castleInterior = new CastleInterior();
     }
     return this.castleInterior;
+  }
+
+  _ensureSunMoonSpace() {
+    if (!this.sunMoonSpace) {
+      this.sunMoonSpace = new SunMoonSpace(this.isNightWorld);
+    }
+    return this.sunMoonSpace;
   }
 
   _ensureGiantIsland() {
@@ -269,6 +285,7 @@ class MaimaiGame {
 
   _getActiveScene() {
     if (this.currentArea === 'castle') return this.castleInterior.scene;
+    if (this.currentArea === 'sun_moon') return this.sunMoonSpace.scene;
     if (this.currentArea === 'giant_island') return this.giantIsland.scene;
     if (this.currentArea === 'rain_land' || this.currentArea === 'mini_magicBroom') return this.rainLand.scene;
     if (this.currentArea === 'mini_skySlider') return this.miniSkySlider.scene;
@@ -319,6 +336,13 @@ class MaimaiGame {
     this.isGiantRedAsking = false;
     this.giantRedTalkPhase = 0;
     this.giantRedTalkCooldown = 0;
+    this.isTouchingSunMoon = false;
+    this.isSunMoonAsking = false;
+    this.sunMoonTalkPhase = 0;
+    this.sunMoonTalkCooldown = 0;
+    if (this.sunMoonSpace) {
+      this.sunMoonSpace.abortSwapCutscene();
+    }
     this._endGiantRaceResultDialogue(false);
     this.giantIntro.active = false;
     this.remoteGiantState = null;
@@ -336,6 +360,7 @@ class MaimaiGame {
     this.isTouchingRainHeart = false;
     this.isTouchingRainCloud = false;
     this.isTouchingRainExit = false;
+    this.isStarAsking = false;
     this.isPinkAsking = false;
     this.isRainCloudAsking = false;
     this.isRainExitAsking = false;
@@ -379,6 +404,7 @@ class MaimaiGame {
     this.player.safeCloud = null;
     this.player.safeLocalOffset.set(0, 3.5, 0);
     this.player.safeFallbackPos.set(0, 4.5, 0);
+    this.world.setNightMode(this.isNightWorld);
     this.world.resetSessionCoins();
     if (this.castleInterior) {
       this.castleInterior.resetTransparentCoins();
@@ -417,6 +443,13 @@ class MaimaiGame {
     this.isGiantRedAsking = false;
     this.giantRedTalkPhase = 0;
     this.giantRedTalkCooldown = 0;
+    this.isTouchingSunMoon = false;
+    this.isSunMoonAsking = false;
+    this.sunMoonTalkPhase = 0;
+    this.sunMoonTalkCooldown = 0;
+    if (this.sunMoonSpace) {
+      this.sunMoonSpace.abortSwapCutscene();
+    }
     this._endGiantRaceResultDialogue(false);
     this.giantIntro.active = false;
     this.remoteGiantState = null;
@@ -473,6 +506,7 @@ class MaimaiGame {
     this.player.setChatText('');
     this._syncWingsButtonAndEquip();
     this.player.resetTo(new THREE.Vector3(0, 4.5, 0));
+    this.world.setNightMode(this.isNightWorld);
     this.world.resetSessionCoins();
     if (this.castleInterior) {
       this.castleInterior.resetTransparentCoins();
@@ -503,6 +537,9 @@ class MaimaiGame {
   _getCurrentShadowInfo(px, py, pz) {
     if (this.currentArea === 'castle') {
       return this.castleInterior.getShadowGroundInfo(px, py, pz);
+    }
+    if (this.currentArea === 'sun_moon') {
+      return this.sunMoonSpace.getShadowGroundInfo(px, py, pz);
     }
     if (this.currentArea === 'giant_island') {
       return this.giantIsland.getShadowGroundInfo(px, py, pz);
@@ -549,6 +586,8 @@ class MaimaiGame {
       }
       if (this.currentArea === 'castle') {
         this.castleInterior.updateFloorVisibility(this.camera.position, this.camLookTarget);
+      } else if (this.currentArea === 'sun_moon') {
+        this.sunMoonSpace.updateDoorVisibility(this.camera.position, this.camLookTarget, dt);
       }
       if (partnerHere) {
         const rShadow = this._getCurrentShadowInfo(
@@ -611,6 +650,56 @@ class MaimaiGame {
       return;
     }
 
+    if (this.currentArea === 'sun_moon' && this.sunMoonSpace && this.sunMoonSpace.swapEvent.active) {
+      this.controls.consumeCameraDelta();
+      this.controls.consumeJump();
+      this.controls.consumeJumpRelease();
+      this.player.clearJumpCharge();
+
+      const partnerHere = !!(this.remotePlayer && this.remoteArea === this.currentArea);
+      this._updateWarpPartnerVisibility();
+      if (this.remotePlayer) {
+        this.remotePlayer.group.visible = partnerHere;
+        if (partnerHere) {
+          const rShadow = this._getCurrentShadowInfo(
+            this.remotePlayer.position.x,
+            this.remotePlayer.position.y,
+            this.remotePlayer.position.z
+          );
+          this.remotePlayer.updateRemoteVisuals(
+            dt,
+            rShadow,
+            this.remotePlayer.isRidingPartner ? this.player.position : null
+          );
+        } else {
+          this.remotePlayer.dropShadow.visible = false;
+        }
+      }
+
+      const shadowInfo = this._getCurrentShadowInfo(
+        this.player.position.x,
+        this.player.position.y,
+        this.player.position.z
+      );
+      this.player.updateVisuals(dt, shadowInfo);
+
+      const finished = this.sunMoonSpace.updateSwapCutscene(
+        dt,
+        this.camera,
+        this.camLookTarget,
+        this.player,
+        this.sound
+      );
+      if (finished) {
+        this.camYaw = 0;
+        this.camPitch = 0.22;
+      }
+
+      this._syncNetwork(dt);
+      this.ui.updateChatBubbles();
+      return;
+    }
+
     this.ui.updateTimers(
       dt,
       this.isStarAsking ||
@@ -622,6 +711,7 @@ class MaimaiGame {
         this.isWhiteBroomTransitionReady ||
         this.whiteBroomClearTalk ||
         this.isGiantRedAsking ||
+        this.isSunMoonAsking ||
         this.giantRaceResultTalk.active ||
         this.whiteTalk.active ||
         this.rainStarTalk.active ||
@@ -631,6 +721,7 @@ class MaimaiGame {
     this.physics.updateCooldowns(dt);
     if (this.areaPortalCooldown > 0) this.areaPortalCooldown -= dt;
     if (this.giantRedTalkCooldown > 0) this.giantRedTalkCooldown -= dt;
+    if (this.sunMoonTalkCooldown > 0) this.sunMoonTalkCooldown -= dt;
 
     const partnerHere = !!(this.remotePlayer && this.remoteArea === this.currentArea);
     this._updateWarpPartnerVisibility();
@@ -1099,6 +1190,8 @@ class MaimaiGame {
         !this.isRespawning && !this.isAreaTransitioning,
         this.player.radius
       );
+    } else if (this.currentArea === 'sun_moon') {
+      this.sunMoonSpace.update(dt, this.player.position, partnerHere ? this.remotePlayer.position : null);
     }
 
     const prevRiding = this.player.isRidingPartner;
@@ -1126,6 +1219,7 @@ class MaimaiGame {
 
     const isTalkLocked =
       (this.currentArea === 'giant_island' && this.giantRaceResultTalk.active) ||
+      (this.currentArea === 'sun_moon' && this.isSunMoonAsking) ||
       (this.currentArea === 'rain_land' &&
         (this.whiteTalk.active || this.rainStarTalk.active || this.rainHeartTalk.active || this.whiteBroomClearTalk));
     const rawMove = this.controls.getMoveVector();
@@ -1227,6 +1321,7 @@ class MaimaiGame {
           !!this.ownedItems.superball_gummy &&
           (this.currentArea === 'sky' ||
             this.currentArea === 'castle' ||
+            this.currentArea === 'sun_moon' ||
             this.currentArea === 'giant_island' ||
             this.currentArea === 'rain_land');
 
@@ -1259,6 +1354,22 @@ class MaimaiGame {
 
         if (this.currentArea === 'castle') {
           const hit = this.castleInterior.resolveCollisions(
+            this.player.position,
+            this.player.velocity,
+            this.player.radius
+          );
+          if (hit.hitGround) {
+            this.player.isGrounded = true;
+            this.player.airJumpsLeft = this.player.getMaxAirJumps();
+            if (!wasGrounded && hit.hardLandingVn < -4.5) {
+              this.player.triggerSquash(0.66);
+              this.player.setExpression('land', 0.25);
+              this.sound.playLand();
+              this.sendSe('land');
+            }
+          }
+        } else if (this.currentArea === 'sun_moon') {
+          const hit = this.sunMoonSpace.resolveCollisions(
             this.player.position,
             this.player.velocity,
             this.player.radius
@@ -1346,6 +1457,74 @@ class MaimaiGame {
         this.remotePlayer.position.z
       );
       this.remotePlayer.updateRemoteVisuals(0, rShadow, this.player.position);
+    }
+
+    if (this.currentArea === 'sun_moon') {
+      const nearCelestial =
+        !this.isRespawning &&
+        !this.isAreaTransitioning &&
+        !this.sunMoonSpace.swapEvent.active &&
+        this.sunMoonSpace.isPlayerNearCelestial(this.player.position);
+
+      if (
+        nearCelestial &&
+        !this.isTouchingSunMoon &&
+        !this.isSunMoonAsking &&
+        this.sunMoonTalkCooldown <= 0
+      ) {
+        this.isTouchingSunMoon = true;
+        this.isSunMoonAsking = true;
+        this.sunMoonTalkPhase = 1;
+        this.controls.reset();
+        this.player.clearJumpCharge();
+        this.player.velocity.x = 0;
+        this.player.velocity.z = 0;
+        this.player.facingYaw = Math.atan2(
+          this.sunMoonSpace.celestialAnchor.x - this.player.position.x,
+          this.sunMoonSpace.celestialAnchor.z - this.player.position.z
+        );
+        this.player.setExpression('happy', 1.4);
+
+        const isMoonNow = this.sunMoonSpace.isNight;
+        if (isMoonNow) {
+          this.sound.playHeartGreet();
+          this.ui.showDialogue(
+            'こんばんは。\nわたしは　月。\n夜を作るのがわたしのしごとなの。',
+            0,
+            'moon',
+            false,
+            'うん',
+            'またこんど',
+            true
+          );
+        } else {
+          this.sound.playStarGreet();
+          this.ui.showDialogue(
+            'こんにちは。\nわたしは　たいよう。\n昼を作るのがわたしのしごとなんだ。',
+            0,
+            'sun',
+            false,
+            'うん',
+            'またこんど',
+            true
+          );
+        }
+      } else if (
+        this.isTouchingSunMoon &&
+        !this.isSunMoonAsking &&
+        (this.player.position.z > -7.2 || Math.abs(this.player.position.x) > 8.8)
+      ) {
+        this.isTouchingSunMoon = false;
+      }
+
+      if (
+        !this.isAreaTransitioning &&
+        !this.isSunMoonAsking &&
+        this.areaPortalCooldown <= 0 &&
+        this.sunMoonSpace.isPlayerInExitDoor(this.player.position)
+      ) {
+        this._exitSunMoonSpaceToCastle();
+      }
     }
 
     if (this.currentArea === 'rain_land') {
@@ -1838,6 +2017,8 @@ class MaimaiGame {
     let floorHidden = false;
     if (this.currentArea === 'castle') {
       floorHidden = this.castleInterior.updateFloorVisibility(this.camera.position, this.camLookTarget);
+    } else if (this.currentArea === 'sun_moon') {
+      this.sunMoonSpace.updateDoorVisibility(this.camera.position, this.camLookTarget, dt);
     }
 
     const shadowInfo = this._getCurrentShadowInfo(
@@ -1885,6 +2066,12 @@ class MaimaiGame {
         this.player.position.z >= this.castleInterior.doorZ - 0.15
       ) {
         this._exitCastleInterior();
+      } else if (
+        !this.isAreaTransitioning &&
+        this.areaPortalCooldown <= 0 &&
+        this.castleInterior.isPlayerInUpperDoor(this.player.position)
+      ) {
+        this._enterSunMoonSpace();
       } else if (
         !this.isAreaTransitioning &&
         this.areaPortalCooldown <= 0 &&

@@ -55,11 +55,14 @@ class SunMoonSpace {
     tailCanvas.width = 256;
     tailCanvas.height = 32;
     const tCtx = tailCanvas.getContext('2d');
+    // 加算ブレンド用テクスチャは、αではなくRGBの明るさで減衰させる。
+    // αのグラデーションだと、iPad SafariでCanvas→テクスチャ変換時の
+    // アンプリマルチプライ誤差により、低α部分に紫・水色の色ノイズが出るため。
     const grad = tCtx.createLinearGradient(0, 16, 256, 16);
-    grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
-    grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.35)');
-    grad.addColorStop(0.88, 'rgba(255, 255, 255, 0.88)');
-    grad.addColorStop(1.0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.0, 'rgb(0, 0, 0)');
+    grad.addColorStop(0.55, 'rgb(89, 89, 89)');
+    grad.addColorStop(0.88, 'rgb(224, 224, 224)');
+    grad.addColorStop(1.0, 'rgb(255, 255, 255)');
     tCtx.fillStyle = grad;
     tCtx.beginPath();
     tCtx.moveTo(0, 16);
@@ -70,22 +73,20 @@ class SunMoonSpace {
     tCtx.fill();
 
     this.meteorTailTex = new THREE.CanvasTexture(tailCanvas);
-    this.meteorTailTex.encoding = THREE.sRGBEncoding;
 
     const glowCanvas = document.createElement('canvas');
     glowCanvas.width = 64;
     glowCanvas.height = 64;
     const gCtx = glowCanvas.getContext('2d');
     const gGrad = gCtx.createRadialGradient(32, 32, 1, 32, 32, 30);
-    gGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-    gGrad.addColorStop(0.28, 'rgba(255, 255, 255, 0.85)');
-    gGrad.addColorStop(0.6, 'rgba(255, 255, 255, 0.22)');
-    gGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    gGrad.addColorStop(0.0, 'rgb(255, 255, 255)');
+    gGrad.addColorStop(0.28, 'rgb(217, 217, 217)');
+    gGrad.addColorStop(0.6, 'rgb(56, 56, 56)');
+    gGrad.addColorStop(1.0, 'rgb(0, 0, 0)');
     gCtx.fillStyle = gGrad;
     gCtx.fillRect(0, 0, 64, 64);
 
     this.sparkGlowTex = new THREE.CanvasTexture(glowCanvas);
-    this.sparkGlowTex.encoding = THREE.sRGBEncoding;
   }
 
   _createSkyAndLights() {
